@@ -6,7 +6,7 @@
             roll_keep 3
             roll_keep_for 168h
         }
-{% if go_services_enabled | default(false) %}
+{% if contact_service_enabled | default(false) %}
         format filter {
             wrap json
             fields {
@@ -36,7 +36,7 @@
         ?Cache-Control "no-cache"
     }
     # Non-public HTML must remain crawlable to expose its noindex directive.
-    @non_public path /about/test /about/test/* /lab /lab/* /writing/search /writing/search/* /api/* /health.txt /analytics-routes.json /search-index.json /404.html
+    @non_public path /about/test /about/test/* /lab /lab/* /writing/search /writing/search/* /api/* /health.txt /search-index.json /404.html
     header @non_public X-Robots-Tag "noindex, nofollow"
     @fingerprinted path_regexp fingerprinted ^/_astro/[^/]+\.[A-Za-z0-9_-]{8,}\.(css|js|woff2|png|webp|avif|svg)$
     header @fingerprinted Cache-Control "public, max-age=31536000, immutable"
@@ -48,22 +48,12 @@
         }
         format json
     }
-{% if go_services_enabled | default(false) %}
+{% if contact_service_enabled | default(false) %}
     # API payloads and client addresses do not enter access logs.
     log_skip /api/*
     route /api/* {
         request_body {
             max_size 16KB
-        }
-        @telemetry path /api/telemetry
-        handle @telemetry {
-            reverse_proxy 127.0.0.1:8091 {
-                header_up X-Real-IP {remote_host}
-                transport http {
-                    dial_timeout 2s
-                    response_header_timeout 10s
-                }
-            }
         }
         @contact path /api/contact /api/contact/challenge
         handle @contact {

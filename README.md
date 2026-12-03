@@ -70,3 +70,10 @@ allows search and user-directed retrieval while denying the separate GPTBot and
 ClaudeBot training crawlers. `llms.txt` is a small public reading index, not an
 access-control or licensing mechanism. Keep private operational documentation and
 agent instructions out of all generated discovery files.
+
+The only application backend is the isolated Go Contact service with ALTCHA,
+Google Workspace SMTP delivery, and private SQLite replay/rate-limit state.
+Custom analytics collection, reporting, visitor/session tracking, consent UI and
+Sheets exports have been removed. Cloudflare Analytics is not installed.
+`scripts/build-go-services.sh` now builds only Contact; existing deployment and
+rollback definitions preserve Contact state separately from static releases.

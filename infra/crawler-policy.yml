@@ -8,7 +8,7 @@
     local_docs_dir: "{{ lookup('env', 'HOME') }}/Website-LocalDocs"
     crawler_headers: |2
           # BEGIN managed website crawler headers
-          @non_public path /about/test /about/test/* /lab /lab/* /writing/search /writing/search/* /api/* /health.txt /analytics-routes.json /search-index.json /404.html
+          @non_public path /about/test /about/test/* /lab /lab/* /writing/search /writing/search/* /api/* /health.txt /search-index.json /404.html
           header @non_public X-Robots-Tag "noindex, nofollow"
           # END managed website crawler headers
   tasks:

@@ -24,21 +24,6 @@ export function taxonomies(entries: ArticleEntry[], field: 'category' | 'tags'):
   return [...groups.values()].sort((a, b) => a.label.localeCompare(b.label));
 }
 export async function relatedEntries(entry: ArticleEntry): Promise<ArticleEntry[]> { return (await publishedEntries()).filter(other => articleUrl(other) !== articleUrl(entry) && relatedScore(entry.data, other.data) > 0).sort((a, b) => relatedScore(entry.data, b.data) - relatedScore(entry.data, a.data)).slice(0, 3); }
-export async function publicUrls(): Promise<string[]> {
-  const entries = await publishedEntries();
-  const urls = ['/', '/about/', '/leadership/', '/writing/', '/writing/archive/', '/projects/', '/lab/', '/mentorship/', '/contact/'];
-  urls.push(...entries.map(articleUrl));
-  for (const field of ['category', 'tags'] as const) for (const group of taxonomies(entries, field)) {
-    const base = `/writing/${field === 'category' ? 'category' : 'tag'}/${group.slug}/`;
-    urls.push(base); for (let p = 2; p <= pageCount(group.entries.length); p++) urls.push(`${base}page/${p}/`);
-  }
-  for (const collection of ['writing', 'archive', 'projects'] as const) {
-    const collectionEntries = entries.filter(e => e.collection === collection);
-    const listingEntries = collection === 'writing' ? latestWritingEntries(collectionEntries) : collectionEntries;
-    for (let p = 2; p <= pageCount(listingEntries.length); p++) urls.push(`${collectionBases[collection]}page/${p}/`);
-  }
-  return [...new Set(urls)];
-}
 export function searchEntry(entry: ArticleEntry) { return { url: articleUrl(entry), title: entry.data.title, description: entry.data.description, category: entry.data.category, tags: entry.data.tags, collection: collectionNames[entry.collection], sample: entry.data.sample, text: plainText(entry.body ?? ''), readingMinutes: readingMinutes(entry.body ?? '') }; }
 
 

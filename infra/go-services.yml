@@ -1,156 +1,127 @@
 ---
-- name: Deploy isolated Go services on the existing website host
+# The sole remaining Go runtime is Contact. Analytics retirement is a separate
+# archive-gated operation in decommission-analytics.yml, never implicit here.
+- name: Deploy the isolated Contact service on the existing website host
   hosts: website
   become: true
   gather_facts: true
   vars:
     go_service_root: /srv/bendavisbuilds-services
-    go_services_enabled: true
+    contact_service_enabled: true
     go_services:
-      - {name: analytics, user: bdb-analytics, group: bdb-reporting, binary: analyticsd, state: /var/lib/bdb-analytics, umask: '0007', inaccessible: '/etc/bdb/contact /etc/bdb/sheets /var/lib/bdb-contact'}
-      - {name: contact, user: bdb-contact, group: bdb-contact, binary: contactd, state: /var/lib/bdb-contact, umask: '0077', inaccessible: '/etc/bdb/analytics /etc/bdb/sheets /var/lib/bdb-analytics'}
-      - {name: sheets, user: bdb-sheets, group: bdb-reporting, binary: sheetsexport, state: /var/lib/bdb-analytics, umask: '0007', inaccessible: '/etc/bdb/analytics /etc/bdb/contact /var/lib/bdb-contact', oneshot: true}
-      - {name: maintenance, user: bdb-analytics, group: bdb-reporting, binary: maintenance.sh, state: /var/lib/bdb-analytics, umask: '0007', inaccessible: '/etc/bdb/contact /etc/bdb/sheets /var/lib/bdb-contact', oneshot: true}
-    go_unit_names: [bdb-analytics.service,bdb-contact.service,bdb-sheets.service,bdb-maintenance.service,bdb-sheets.timer,bdb-maintenance.timer]
+      - {name: contact, user: bdb-contact, group: bdb-contact, binary: contactd, state: /var/lib/bdb-contact, umask: '0077'}
   pre_tasks:
-    - name: Require verified private inputs and a reviewed compiled release
+    - name: Require a reviewed Contact artifact and verified private configuration
       ansible.builtin.assert:
         that:
           - ansible_facts.distribution == 'Ubuntu'
           - go_release is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$')
           - go_artifact_dir is defined
-          - go_sheets_credential is defined
-          - go_spreadsheet_id is match('^[A-Za-z0-9_-]+$')
-          - go_analytics_secret is defined
           - go_contact_secret is defined
+          - go_mail_config is defined
+          - go_mail_config | length > 0
           - site_domain is match('^[A-Za-z0-9.-]+$')
           - local_docs_dir is not match('^' + (playbook_dir | dirname) + '(/|$)')
-    - name: Verify expected compiled files locally
+    - name: Verify the compiled Contact binary
       ansible.builtin.stat:
-        path: '{{ go_artifact_dir }}/{{ item }}'
-      loop: [analyticsd, contactd, sheetsexport, maintenance.sh, routes.json]
+        path: '{{ go_artifact_dir }}/contactd'
       delegate_to: localhost
       become: false
-      register: artifacts
-    - name: Require all compiled files
+      register: artifact
+    - name: Require Contact artifact
       ansible.builtin.assert:
-        that: item.stat.isreg | default(false)
-      loop: '{{ artifacts.results }}'
-      loop_control: {label: '{{ item.item }}'}
-    - name: Create private local operational backup directory
-      ansible.builtin.file:
-        path: '{{ local_docs_dir }}/go-services/backups'
-        state: directory
-        mode: '0700'
-      delegate_to: localhost
-      become: false
-    - name: Preserve the existing Caddy configuration locally
-      ansible.builtin.fetch:
-        src: /etc/caddy/Caddyfile
-        dest: '{{ local_docs_dir }}/go-services/backups/Caddyfile-{{ ansible_date_time.iso8601_basic_short }}'
-        flat: true
-    - name: Inspect existing service definitions
-      ansible.builtin.stat:
-        path: '/etc/systemd/system/{{ item }}'
-      loop: [bdb-analytics.service, bdb-contact.service, bdb-sheets.service, bdb-maintenance.service, bdb-sheets.timer, bdb-maintenance.timer]
-      register: old_units
-    - name: Preserve existing service definitions locally
-      ansible.builtin.fetch:
-        src: '{{ item.stat.path }}'
-        dest: '{{ local_docs_dir }}/go-services/backups/{{ item.item }}-{{ ansible_date_time.iso8601_basic_short }}'
-        flat: true
-      when: item.stat.exists
-      loop: '{{ old_units.results }}'
-      loop_control: {label: '{{ item.item }}'}
-    - name: Remember active and enabled state of pre-existing service definitions
+        that: artifact.stat.isreg | default(false)
+    - name: Validate private backup storage against symlinks and both actual Git roots
       ansible.builtin.command:
-        argv: [systemctl, show, '{{ item }}', '--property=ActiveState', '--property=UnitFileState']
-      loop: '{{ old_units.results | selectattr("stat.exists") | map(attribute="item") | list }}'
-      register: previous_unit_state
+        argv: [/usr/bin/python3, '{{ playbook_dir }}/files/prepare-contact-backup.py', '{{ local_docs_dir }}/contact-service/backups/{{ ansible_date_time.iso8601_basic_short }}']
+      delegate_to: localhost
+      become: false
       changed_when: false
-    - name: Inspect existing Contact transport configuration
+    - name: Inspect proposed immutable release before any server changes
       ansible.builtin.stat:
-        path: '{{ item }}'
-      loop: [/etc/bdb/contact/service.env, /etc/bdb/contact/mail.json]
-      register: old_contact_config
-      no_log: true
-    - name: Preserve existing Contact configuration privately for recovery
-      ansible.builtin.fetch:
-        src: '{{ item.item }}'
-        dest: '{{ local_docs_dir }}/go-services/backups/contact-{{ item.item | basename }}-{{ ansible_date_time.iso8601_basic_short }}'
-        flat: true
-      when: item.stat.exists
-      loop: '{{ old_contact_config.results }}'
-      no_log: true
-    - name: Read current Caddy configuration before any server changes
-      ansible.builtin.command: /usr/bin/caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile
-      register: before_caddy
-      changed_when: false
-      no_log: true
-    - name: Refuse to overwrite unreviewed Caddy changes
+        path: '{{ go_service_root }}/releases/{{ go_release }}'
+        follow: false
+      register: proposed_release
+    - name: Refuse overwriting any existing release
       ansible.builtin.assert:
-        that: (before_caddy.stdout | from_json) == (lookup('file', go_expected_caddy_json) | from_json)
-        fail_msg: Current Caddy differs from the inspected baseline. Reconcile it before deploying.
+        that: not (proposed_release.stat.exists | default(false))
   tasks:
-    - name: Acquire deployment lock (an existing lock requires investigation)
-      ansible.builtin.command: 'mkdir /srv/bendavisbuilds/.deploy-lock'
+    - name: Acquire existing deployment lock
+      ansible.builtin.command: mkdir /srv/bendavisbuilds/.deploy-lock
       changed_when: true
-    - name: Install reviewed Go release
+    - name: Install Contact-only release
       block:
-        - name: Pause pre-existing timers during activation
-          ansible.builtin.systemd_service:
-            name: '{{ item }}'
-            state: stopped
-          loop: '{{ old_units.results | selectattr("stat.exists") | map(attribute="item") | select("search", "\.timer$") | list }}'
-        - name: Create service and reporting groups
-          ansible.builtin.group:
-            name: '{{ item }}'
-            system: true
-          loop: [bdb-reporting,bdb-analytics,bdb-contact,bdb-sheets]
-        - name: Create separate service identities
+        - name: Preserve previous release pointer
+          ansible.builtin.command: readlink /srv/bendavisbuilds-services/current
+          register: previous
+          changed_when: false
+        - name: Recheck release immutability while holding the deployment lock
+          ansible.builtin.stat:
+            path: '{{ go_service_root }}/releases/{{ go_release }}'
+            follow: false
+          register: locked_release
+        - name: Refuse reusing a current or retained release
+          ansible.builtin.assert:
+            that:
+              - not (locked_release.stat.exists | default(false))
+              - previous.stdout != go_service_root + '/releases/' + go_release
+        - name: Preserve current Caddy and Contact configuration privately
+          ansible.builtin.fetch:
+            src: '{{ item }}'
+            dest: '{{ local_docs_dir }}/contact-service/backups/{{ ansible_date_time.iso8601_basic_short }}/{{ item | basename }}'
+            flat: true
+          loop: [/etc/caddy/Caddyfile, /etc/systemd/system/bdb-contact.service, /etc/bdb/contact/service.env, /etc/bdb/contact/mail.json, /etc/bdb/contact/contact.key]
+          no_log: true
+        - name: Read current Caddy for baseline comparison
+          ansible.builtin.command: /usr/bin/caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile
+          register: before_caddy
+          changed_when: false
+          no_log: true
+        - name: Refuse to overwrite an unreviewed configuration
+          ansible.builtin.assert:
+            that: (before_caddy.stdout | from_json) == (lookup('file', go_expected_caddy_json) | from_json)
+        - name: Mark the beginning of reversible Contact changes
+          ansible.builtin.set_fact:
+            contact_mutation_started: true
+        - name: Create private Contact identity
           ansible.builtin.user:
-            name: '{{ item }}'
-            group: '{{ item }}'
+            name: bdb-contact
             system: true
             create_home: false
             shell: /usr/sbin/nologin
-          loop: [bdb-analytics, bdb-contact, bdb-sheets]
-        - name: Allow only analytics and exporter to share the analytics database
-          ansible.builtin.user:
-            name: '{{ item }}'
-            groups: bdb-reporting
-            append: true
-          loop: [bdb-analytics, bdb-sheets]
-        - name: Create persistent state outside release paths and public root
+        - name: Create Contact release and state directories
           ansible.builtin.file:
             path: '{{ item.path }}'
             state: directory
             owner: '{{ item.owner }}'
-            group: '{{ item.group }}'
+            group: '{{ item.owner }}'
             mode: '{{ item.mode }}'
           loop:
-            - {path: /var/lib/bdb-analytics, owner: bdb-analytics, group: bdb-reporting, mode: '2770'}
-            - {path: /var/lib/bdb-contact, owner: bdb-contact, group: bdb-contact, mode: '0700'}
-            - {path: /etc/bdb, owner: root, group: root, mode: '0755'}
-            - {path: /etc/bdb/analytics, owner: bdb-analytics, group: bdb-analytics, mode: '0700'}
-            - {path: /etc/bdb/contact, owner: bdb-contact, group: bdb-contact, mode: '0700'}
-            - {path: /etc/bdb/sheets, owner: bdb-sheets, group: bdb-sheets, mode: '0700'}
-            - {path: /etc/bdb/maintenance, owner: bdb-analytics, group: bdb-analytics, mode: '0700'}
-            - {path: '{{ go_service_root }}', owner: root, group: root, mode: '0755'}
-            - {path: '{{ go_service_root }}/releases', owner: root, group: root, mode: '0755'}
-        - name: Install private credentials only for their respective service identities
+            - {path: /var/lib/bdb-contact, owner: bdb-contact, mode: '0700'}
+            - {path: /etc/bdb/contact, owner: bdb-contact, mode: '0700'}
+            - {path: '{{ go_service_root }}/releases/{{ go_release }}', owner: root, mode: '0755'}
+        - name: Back up Contact metadata online without exposing messages
+          ansible.builtin.command:
+            argv: [/usr/bin/python3, -c, "import sqlite3,os; s=sqlite3.connect('file:/var/lib/bdb-contact/contact.sqlite?mode=ro',uri=True); d=sqlite3.connect('/var/lib/bdb-contact/pre-{{ go_release }}.sqlite'); s.backup(d); d.close(); s.close(); os.chmod('/var/lib/bdb-contact/pre-{{ go_release }}.sqlite',0o600)"]
+        - name: Fetch private Contact recovery snapshot
+          ansible.builtin.fetch:
+            src: '/var/lib/bdb-contact/pre-{{ go_release }}.sqlite'
+            dest: '{{ local_docs_dir }}/contact-service/backups/{{ ansible_date_time.iso8601_basic_short }}/contact.sqlite'
+            flat: true
+        - name: Install Contact binary
           ansible.builtin.copy:
-            src: '{{ item.src }}'
-            dest: '{{ item.dest }}'
-            owner: '{{ item.owner }}'
-            group: '{{ item.owner }}'
+            src: '{{ go_artifact_dir }}/contactd'
+            dest: '{{ go_service_root }}/releases/{{ go_release }}/contactd'
+            mode: '0755'
+        - name: Install private Contact secret
+          ansible.builtin.copy:
+            src: '{{ go_contact_secret }}'
+            dest: /etc/bdb/contact/contact.key
+            owner: bdb-contact
+            group: bdb-contact
             mode: '0600'
-          loop:
-            - {src: '{{ go_analytics_secret }}', dest: /etc/bdb/analytics/collector.key, owner: bdb-analytics}
-            - {src: '{{ go_contact_secret }}', dest: /etc/bdb/contact/contact.key, owner: bdb-contact}
-            - {src: '{{ go_sheets_credential }}', dest: /etc/bdb/sheets/service-account.json, owner: bdb-sheets}
           no_log: true
-        - name: Install separately authorized mail configuration when supplied
+        - name: Preserve separately authorized Workspace mail transport when supplied
           ansible.builtin.copy:
             src: '{{ go_mail_config }}'
             dest: /etc/bdb/contact/mail.json
@@ -159,216 +130,92 @@
             mode: '0600'
           when: go_mail_config | default('') | length > 0
           no_log: true
-        - name: Create immutable service release directory
-          ansible.builtin.file:
-            path: '{{ go_service_root }}/releases/{{ go_release }}'
-            state: directory
-            owner: root
-            group: root
-            mode: '0755'
-        - name: Install locally compiled release files
-          ansible.builtin.copy:
-            src: '{{ go_artifact_dir }}/{{ item }}'
-            dest: '{{ go_service_root }}/releases/{{ go_release }}/{{ item }}'
-            owner: root
-            group: root
-            mode: '0755'
-          loop: [analyticsd, contactd, sheetsexport, maintenance.sh, routes.json]
-        - name: Install private environment files
+        - name: Install private Contact environment
           ansible.builtin.template:
-            src: 'templates/go-services/{{ item.name if item.name != "maintenance" else "analytics" }}.env.j2'
-            dest: '/etc/bdb/{{ item.name }}/service.env'
-            owner: '{{ item.user }}'
-            group: '{{ item.user }}'
+            src: templates/go-services/contact.env.j2
+            dest: /etc/bdb/contact/service.env
+            owner: bdb-contact
+            group: bdb-contact
             mode: '0600'
-          loop: '{{ go_services }}'
           no_log: true
-        - name: Back up existing analytics database before service activation
-          ansible.builtin.stat:
-            path: /var/lib/bdb-analytics/analytics.sqlite
-          register: existing_db
-        - name: Seed first installation with the controlled export checkpoint database
-          ansible.builtin.copy:
-            src: '{{ go_initial_db }}'
-            dest: /var/lib/bdb-analytics/analytics.sqlite
-            owner: bdb-analytics
-            group: bdb-reporting
-            mode: '0660'
-            force: false
-          when: not existing_db.stat.exists and go_initial_db | default('') | length > 0
-        - name: Inspect existing Contact metadata database
-          ansible.builtin.stat:
-            path: /var/lib/bdb-contact/contact.sqlite
-          register: existing_contact_db
-        - name: Back up Contact metadata consistently before activation
-          ansible.builtin.command:
-            argv:
-              - /usr/bin/python3
-              - -c
-              - "import sqlite3,os; src=sqlite3.connect('file:/var/lib/bdb-contact/contact.sqlite?mode=ro',uri=True); dst=sqlite3.connect('/var/lib/bdb-contact/pre-{{ go_release }}.sqlite'); src.backup(dst); dst.close(); src.close(); os.chmod('/var/lib/bdb-contact/pre-{{ go_release }}.sqlite',0o600)"
-          when: existing_contact_db.stat.exists
-        - name: Preserve Contact metadata snapshot outside Git
-          ansible.builtin.fetch:
-            src: '/var/lib/bdb-contact/pre-{{ go_release }}.sqlite'
-            dest: '{{ local_docs_dir }}/go-services/backups/contact-pre-{{ go_release }}.sqlite'
-            flat: true
-          when: existing_contact_db.stat.exists
-        - name: Take an online database snapshot into private state
-          ansible.builtin.command:
-            argv: [/usr/sbin/runuser, '-u', bdb-analytics, '--', '{{ go_service_root }}/current/analyticsd', backup, '/var/lib/bdb-analytics/pre-{{ go_release }}.sqlite']
-          environment:
-            BDB_ANALYTICS_DB: /var/lib/bdb-analytics/analytics.sqlite
-          when: existing_db.stat.exists
-        - name: Fetch snapshot outside Git
-          ansible.builtin.fetch:
-            src: '/var/lib/bdb-analytics/pre-{{ go_release }}.sqlite'
-            dest: '{{ local_docs_dir }}/go-services/backups/analytics-pre-{{ go_release }}.sqlite'
-            flat: true
-          when: existing_db.stat.exists
-        - name: Remember previous service release
-          ansible.builtin.command: 'readlink {{ go_service_root }}/current'
-          register: previous_go_release
-          changed_when: false
-          failed_when: previous_go_release.rc not in [0,1]
-        - name: Stage next release pointer
+        - name: Stage Contact release
           ansible.builtin.file:
             src: '{{ go_service_root }}/releases/{{ go_release }}'
             dest: '{{ go_service_root }}/current.next'
             state: link
-        - name: Switch service release atomically
-          ansible.builtin.command: 'mv -Tf {{ go_service_root }}/current.next {{ go_service_root }}/current'
-          changed_when: true
-        - name: Install bounded hardened service units
+        - name: Activate Contact release atomically
+          ansible.builtin.command: mv -Tf /srv/bendavisbuilds-services/current.next /srv/bendavisbuilds-services/current
+        - name: Install hardened Contact unit
           ansible.builtin.template:
             src: templates/go-services/service.service.j2
-            dest: '/etc/systemd/system/bdb-{{ item.name }}.service'
-            owner: root
-            group: root
+            dest: /etc/systemd/system/bdb-contact.service
             mode: '0644'
           loop: '{{ go_services }}'
-        - name: Install staggered hourly export timer
-          ansible.builtin.template:
-            src: templates/go-services/export.timer.j2
-            dest: /etc/systemd/system/bdb-sheets.timer
-            mode: '0644'
-        - name: Install backup and retention timer
-          ansible.builtin.template:
-            src: templates/go-services/maintenance.timer.j2
-            dest: /etc/systemd/system/bdb-maintenance.timer
-            mode: '0644'
-        - name: Start loopback collectors
+        - name: Restart Contact only
           ansible.builtin.systemd_service:
-            name: 'bdb-{{ item }}.service'
+            name: bdb-contact
             state: restarted
             enabled: true
             daemon_reload: true
-          loop: '{{ go_restart_collectors | default(["analytics","contact"]) }}'
-        - name: Verify loopback services
+        - name: Verify Contact health
           ansible.builtin.uri:
-            url: 'http://127.0.0.1:{{ item }}/healthz'
-            status_code: [200,204]
-          loop: [8091,8092]
-        - name: Install and validate the authoritative Caddy configuration
+            url: http://127.0.0.1:8092/healthz
+            status_code: 200
+        - name: Install reviewed Contact-only Caddy configuration
           ansible.builtin.template:
             src: templates/Caddyfile.j2
             dest: /etc/caddy/Caddyfile
-            validate: '/usr/bin/caddy validate --config %s --adapter caddyfile'
             owner: root
             group: caddy
             mode: '0640'
-        - name: Reload Caddy gracefully
+            validate: '/usr/bin/caddy validate --config %s --adapter caddyfile'
+        - name: Reload Caddy
           ansible.builtin.systemd_service:
             name: caddy
             state: reloaded
-        - name: Execute first controlled aggregate export
-          ansible.builtin.systemd_service:
-            name: bdb-sheets.service
-            state: started
-          when: go_export_on_deploy | default(true) | bool
-        - name: Enable hourly export and daily maintenance timers
-          ansible.builtin.systemd_service:
-            name: '{{ item }}'
-            state: started
-            enabled: true
-          loop: [bdb-sheets.timer,bdb-maintenance.timer]
-        - name: Record preserved rollback target locally
-          ansible.builtin.copy:
-            content: '{{ previous_go_release.stdout | default("initial installation") }}\n'
-            dest: '{{ local_docs_dir }}/go-services/backups/previous-service-release.txt'
-            mode: '0600'
-          delegate_to: localhost
-          become: false
       rescue:
-        - name: Stop and disable release-owned timers and services before recovery
-          ansible.builtin.systemd_service:
-            name: '{{ item }}'
-            state: stopped
-            enabled: false
-          loop: '{{ go_unit_names }}'
-          failed_when: false
-        - name: Restore previous service pointer without changing persistent data
-          ansible.builtin.shell: 'ln -s {{ previous_go_release.stdout | quote }} {{ go_service_root }}/current.recovery && mv -Tf {{ go_service_root }}/current.recovery {{ go_service_root }}/current'
-          when: previous_go_release is defined and previous_go_release.rc == 0
-          changed_when: true
-        - name: Restore prior Caddy configuration
-          ansible.builtin.copy:
-            src: '{{ local_docs_dir }}/go-services/backups/Caddyfile-{{ ansible_date_time.iso8601_basic_short }}'
-            dest: /etc/caddy/Caddyfile
-            owner: root
-            group: caddy
-            mode: '0640'
-            validate: '/usr/bin/caddy validate --config %s --adapter caddyfile'
-        - name: Reload restored Caddy configuration
-          ansible.builtin.systemd_service:
-            name: caddy
-            state: reloaded
-        - name: Restore prior Contact transport and environment before restarting code
-          ansible.builtin.copy:
-            src: '{{ local_docs_dir }}/go-services/backups/contact-{{ item.item | basename }}-{{ ansible_date_time.iso8601_basic_short }}'
-            dest: '{{ item.item }}'
-            owner: '{{ item.stat.pw_name }}'
-            group: '{{ item.stat.gr_name }}'
-            mode: '{{ item.stat.mode }}'
-          when: item.stat.exists
-          loop: '{{ old_contact_config.results }}'
-          no_log: true
-        - name: Remove only Contact configuration introduced by a failed activation
-          ansible.builtin.file:
-            path: '{{ item.item }}'
-            state: absent
-          when: not item.stat.exists
-          loop: '{{ old_contact_config.results }}'
-          no_log: true
-        - name: Restore prior service and timer definitions
-          ansible.builtin.copy:
-            src: '{{ local_docs_dir }}/go-services/backups/{{ item.item }}-{{ ansible_date_time.iso8601_basic_short }}'
-            dest: '{{ item.stat.path }}'
-            owner: root
-            group: root
-            mode: '0644'
-          loop: '{{ old_units.results }}'
-          loop_control: {label: '{{ item.item }}'}
-          when: item.stat.exists
-        - name: Remove only unit files introduced by the failed initial installation
-          ansible.builtin.file:
-            path: '/etc/systemd/system/{{ item.item }}'
-            state: absent
-          loop: '{{ old_units.results }}'
-          loop_control: {label: '{{ item.item }}'}
-          when: not item.stat.exists
-        - name: Reload restored service definitions
-          ansible.builtin.systemd_service:
-            daemon_reload: true
-        - name: Restore pre-existing units to their prior enabled and active state
-          ansible.builtin.systemd_service:
-            name: '{{ item.item }}'
-            enabled: '{{ "UnitFileState=enabled" in item.stdout }}'
-            state: '{{ "started" if "ActiveState=active" in item.stdout else "stopped" }}'
-          loop: '{{ previous_unit_state.results | default([]) }}'
-          loop_control: {label: '{{ item.item }}'}
-        - name: Report incomplete backend activation
+        - name: Restore only when activation changed server state
+          when: contact_mutation_started | default(false)
+          block:
+            - name: Restore previous Contact code pointer without altering persistent state
+              ansible.builtin.shell: 'ln -s {{ previous.stdout | quote }} {{ go_service_root }}/current.recovery && mv -Tf {{ go_service_root }}/current.recovery {{ go_service_root }}/current'
+              when: previous is defined and previous.rc == 0
+            - name: Restore private Contact configuration
+              ansible.builtin.copy:
+                src: '{{ local_docs_dir }}/contact-service/backups/{{ ansible_date_time.iso8601_basic_short }}/{{ item }}'
+                dest: '/etc/bdb/contact/{{ item }}'
+                owner: bdb-contact
+                group: bdb-contact
+                mode: '0600'
+              loop: [service.env, mail.json, contact.key]
+              no_log: true
+            - name: Restore prior Contact unit
+              ansible.builtin.copy:
+                src: '{{ local_docs_dir }}/contact-service/backups/{{ ansible_date_time.iso8601_basic_short }}/bdb-contact.service'
+                dest: /etc/systemd/system/bdb-contact.service
+                owner: root
+                group: root
+                mode: '0644'
+            - name: Restore prior validated Caddy configuration
+              ansible.builtin.copy:
+                src: '{{ local_docs_dir }}/contact-service/backups/{{ ansible_date_time.iso8601_basic_short }}/Caddyfile'
+                dest: /etc/caddy/Caddyfile
+                owner: root
+                group: caddy
+                mode: '0640'
+                validate: '/usr/bin/caddy validate --config %s --adapter caddyfile'
+            - name: Restart restored Contact only
+              ansible.builtin.systemd_service:
+                name: bdb-contact
+                daemon_reload: true
+                state: restarted
+            - name: Reload restored Caddy
+              ansible.builtin.systemd_service:
+                name: caddy
+                state: reloaded
+        - name: Report failed activation with recovery evidence
           ansible.builtin.fail:
-            msg: Backend deployment failed. Prior Caddy and unit state restored; persistent databases preserved. Inspect private logs before retrying.
+            msg: Contact deployment failed; restored prior code and configuration. Inspect private logs.
       always:
         - name: Release deployment lock
           ansible.builtin.file:

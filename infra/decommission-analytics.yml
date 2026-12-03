@@ -1,0 +1,129 @@
+---
+- name: Archive and retire custom analytics while preserving Contact
+  hosts: website
+  become: true
+  gather_facts: false
+  vars:
+    local_docs_dir: "{{ lookup('env', 'HOME') }}/Website-LocalDocs"
+  pre_tasks:
+    - name: Require an explicit private recovery destination
+      ansible.builtin.assert:
+        that:
+          - analytics_retirement_id is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$')
+          - local_docs_dir is not match('^' + (playbook_dir | dirname) + '(/|$)')
+    - name: Verify private controller storage is a real directory outside Git
+      ansible.builtin.stat:
+        path: '{{ local_docs_dir }}'
+      delegate_to: localhost
+      become: false
+      register: docs
+    - name: Refuse redirected controller archive storage
+      ansible.builtin.assert:
+        that:
+          - docs.stat.isdir | default(false)
+          - not (docs.stat.islnk | default(false))
+    - name: Prepare and validate every private archive path component before fetch
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, '{{ playbook_dir }}/files/verify-analytics-archive.py', --prepare, '{{ local_docs_dir }}/analytics-decommission/archives/{{ analytics_retirement_id }}']
+      delegate_to: localhost
+      become: false
+      changed_when: false
+  tasks:
+    - name: Serialize with existing website and backend deployments
+      ansible.builtin.command: mkdir /srv/bendavisbuilds/.deploy-lock
+      changed_when: true
+    - name: Retire analytics through verified private recovery gates
+      block:
+        - name: Install the reviewed temporary retirement helper
+          ansible.builtin.copy:
+            src: files/decommission-analytics.py
+            dest: /run/bdb-retire-analytics.py
+            owner: root
+            group: root
+            mode: '0700'
+        - name: Stage an online historical recovery bundle without stopping services
+          ansible.builtin.command:
+            argv: [/usr/bin/python3, /run/bdb-retire-analytics.py, stage, '{{ analytics_retirement_id }}']
+          register: staged
+          changed_when: true
+          no_log: true
+        - name: Fetch historical data before allowing deletion
+          ansible.builtin.fetch:
+            src: '{{ (staged.stdout | from_json).archive }}'
+            dest: '{{ local_docs_dir }}/analytics-decommission/archives/{{ analytics_retirement_id }}/analytics-recovery-initial.tar.gz'
+            flat: true
+          no_log: true
+        - name: Restrict local archive permissions
+          ansible.builtin.file:
+            path: '{{ local_docs_dir }}/analytics-decommission/archives/{{ analytics_retirement_id }}/analytics-recovery-initial.tar.gz'
+            mode: '0600'
+          delegate_to: localhost
+          become: false
+        - name: Independently verify fetched checksum and SQLite integrity
+          ansible.builtin.command:
+            argv:
+              - /usr/bin/python3
+              - '{{ playbook_dir }}/files/verify-analytics-archive.py'
+              - '{{ local_docs_dir }}/analytics-decommission/archives/{{ analytics_retirement_id }}/analytics-recovery-initial.tar.gz'
+              - '{{ (staged.stdout | from_json).sha256 }}'
+          delegate_to: localhost
+          become: false
+          register: verified
+          changed_when: false
+          no_log: true
+        - name: Quiesce analytics only after a verified initial controller backup
+          ansible.builtin.command:
+            argv: [/usr/bin/python3, /run/bdb-retire-analytics.py, quiesce, '{{ analytics_retirement_id }}', --confirmed-sha256, '{{ verified.stdout | trim }}']
+          register: final_staged
+          changed_when: true
+          no_log: true
+        - name: Fetch final snapshot including the last collected events
+          ansible.builtin.fetch:
+            src: '{{ (final_staged.stdout | from_json).archive }}'
+            dest: '{{ local_docs_dir }}/analytics-decommission/archives/{{ analytics_retirement_id }}/analytics-recovery.tar.gz'
+            flat: true
+          no_log: true
+        - name: Restrict final archive permissions
+          ansible.builtin.file:
+            path: '{{ local_docs_dir }}/analytics-decommission/archives/{{ analytics_retirement_id }}/analytics-recovery.tar.gz'
+            mode: '0600'
+          delegate_to: localhost
+          become: false
+        - name: Verify final checksum and database before permitting removal
+          ansible.builtin.command:
+            argv: [/usr/bin/python3, '{{ playbook_dir }}/files/verify-analytics-archive.py', '{{ local_docs_dir }}/analytics-decommission/archives/{{ analytics_retirement_id }}/analytics-recovery.tar.gz', '{{ (final_staged.stdout | from_json).sha256 }}']
+          delegate_to: localhost
+          become: false
+          register: final_verified
+          changed_when: false
+          no_log: true
+        - name: Remove analytics only after the controller archive has been verified
+          ansible.builtin.command:
+            argv: [/usr/bin/python3, /run/bdb-retire-analytics.py, cleanup, '{{ analytics_retirement_id }}', --confirmed-sha256, '{{ final_verified.stdout | trim }}']
+          register: retired
+          changed_when: "'Already retired' not in retired.stdout"
+          no_log: true
+        - name: Save non-secret completion evidence privately
+          ansible.builtin.copy:
+            content: '{{ retired.stdout }}'
+            dest: '{{ local_docs_dir }}/analytics-decommission/archives/{{ analytics_retirement_id }}/completion.txt'
+            mode: '0600'
+          delegate_to: localhost
+          become: false
+      rescue:
+        - name: Restore original configuration and unit state if retirement failed before deletion
+          ansible.builtin.command:
+            argv: [/usr/bin/python3, /run/bdb-retire-analytics.py, restore, '{{ analytics_retirement_id }}']
+          changed_when: true
+        - name: Report incomplete retirement without claiming data removal
+          ansible.builtin.fail:
+            msg: Analytics retirement failed. Contact was preserved; inspect private archive and logs before retrying.
+      always:
+        - name: Remove temporary privileged helper
+          ansible.builtin.file:
+            path: /run/bdb-retire-analytics.py
+            state: absent
+        - name: Release deployment lock
+          ansible.builtin.file:
+            path: /srv/bendavisbuilds/.deploy-lock
+            state: absent

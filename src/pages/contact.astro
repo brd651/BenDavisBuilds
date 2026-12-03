@@ -1,11 +1,11 @@
 ---
 import Page from '../layouts/Page.astro';
-const enabled=import.meta.env.PUBLIC_GO_SERVICES_ENABLED==='true' && import.meta.env.PUBLIC_CONTACT_ENABLED==='true';
+const enabled=import.meta.env.PUBLIC_CONTACT_ENABLED==='true';
 ---
 <Page title="Start with a good question." intro="A question, a project, or a conversation about leadership and mentorship.">
   <div class="editorial-grid"><section class="prose" aria-labelledby="contact-heading">
     <h2 id="contact-heading">Get in touch.</h2>
-    <p>Your name, email and message are used to reply. They are not included in analytics. Please leave out confidential information.</p>
+    <p>Your name, email and message are used to reply. Please leave out confidential information.</p>
     {enabled ? <>
       <form id="contact-form" hidden>
         <label for="contact-name">Name</label><input id="contact-name" name="name" autocomplete="name" maxlength="100" required />

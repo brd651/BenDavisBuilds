@@ -64,7 +64,8 @@ Locate the extracted kit in `~/Website`; do not assume it is at repo root. Older
 - Prefer semantic HTML, native CSS and approved tokens. Use SVG/CSS for lightweight diagrams and animation; pre-render documentation diagrams when practical. Lazy-load heavier interactive experiences.
 - No Docker, Kubernetes, database, Redis, persistent Node.js server, or multi-service architecture for Alpha without owner approval.
 - No privileged/live connection from the public site to the private homelab. Public Lab content uses reviewed exports, documented snapshots, or clearly labeled simulations.
-- Future Go/Python services are separate design decisions; don't introduce them proactively.
+- The existing isolated Go Contact service, ALTCHA and its private SQLite anti-abuse state are approved. Custom analytics code is removed; do not reintroduce collection or Cloudflare Analytics without a separate owner request.
+- Other future Go/Python services are separate design decisions; don't introduce them proactively.
 
 ## 4. Performance, accessibility, and security
 

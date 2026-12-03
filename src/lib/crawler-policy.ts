@@ -1,6 +1,6 @@
 // Public discovery is independent from access control and model-training permission.
 export const publicPages = ['/', '/about/', '/leadership/', '/contact/'] as const;
-export const nonIndexablePaths = ['/about/test', '/lab', '/writing/search', '/api/', '/health.txt', '/analytics-routes.json', '/search-index.json'];
+export const nonIndexablePaths = ['/about/test', '/lab', '/writing/search', '/api/', '/health.txt', '/search-index.json'];
 export function robotsPolicy(origin: string, preview: boolean): string {
   if (preview) return 'User-agent: *\nDisallow: /\n';
   // Search and user-directed retrieval inherit the same path restrictions. Do not

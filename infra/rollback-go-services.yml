@@ -14,12 +14,6 @@
         that: "'BDB_MAIL_CONFIG_FILE=' not in lookup('file', go_contact_env_backup) or go_contact_mail_backup | default('') | length > 0"
       when: go_contact_env_backup | default('') | length > 0
       no_log: true
-    - name: Verify the older binary accepts the current database before switching
-      ansible.builtin.command:
-        argv: [/usr/sbin/runuser, '-u', bdb-analytics, '--', '{{ go_service_root }}/releases/{{ go_rollback_release }}/analyticsd', integrity]
-      environment:
-        BDB_ANALYTICS_DB: /var/lib/bdb-analytics/analytics.sqlite
-      changed_when: false
     - name: Acquire deployment lock
       ansible.builtin.command: mkdir /srv/bendavisbuilds/.deploy-lock
       changed_when: true
@@ -61,12 +55,12 @@
           ansible.builtin.systemd_service:
             name: 'bdb-{{ item }}.service'
             state: restarted
-          loop: [analytics,contact]
+          loop: [contact]
         - name: Verify health
           ansible.builtin.uri:
             url: 'http://127.0.0.1:{{ item }}/healthz'
             status_code: [200,204]
-          loop: [8091,8092]
+          loop: [8092]
       always:
         - name: Release deployment lock
           ansible.builtin.file:

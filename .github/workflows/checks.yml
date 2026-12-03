@@ -12,7 +12,6 @@ jobs:
     timeout-minutes: 15
     env:
       ASTRO_TELEMETRY_DISABLED: '1'
-      PUBLIC_GO_SERVICES_ENABLED: 'true'
       PUBLIC_CONTACT_ENABLED: 'true'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -34,7 +33,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
 
-  go-services:
+  contact-service:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -49,4 +48,3 @@ jobs:
       - run: go test -race ./...
       - run: go vet ./...
       - run: CGO_ENABLED=0 go build ./cmd/...
-      - run: node --test apps-script/presentation.test.mjs

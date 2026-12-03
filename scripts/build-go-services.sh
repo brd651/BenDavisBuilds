@@ -7,12 +7,7 @@ root=$(git rev-parse --show-toplevel)
 mkdir -p "$artifact"
 artifact=$(realpath "$artifact")
 [[ $artifact != "$root" && $artifact != "$root/"* ]]
-[[ -s "$root/dist/analytics-routes.json" ]]
-for service in analyticsd contactd sheetsexport; do
-  (cd "$root/services/go" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o "$artifact/$service" "./cmd/$service")
-done
-cp "$root/services/go/ops/maintenance.sh" "$artifact/maintenance.sh"
-cp "$root/dist/analytics-routes.json" "$artifact/routes.json"
-chmod 755 "$artifact/analyticsd" "$artifact/contactd" "$artifact/sheetsexport" "$artifact/maintenance.sh"
-(cd "$artifact" && sha256sum analyticsd contactd sheetsexport maintenance.sh routes.json > SHA256SUMS)
+(cd "$root/services/go" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o "$artifact/contactd" ./cmd/contactd)
+chmod 755 "$artifact/contactd"
+(cd "$artifact" && sha256sum contactd > SHA256SUMS)
 printf '%s\n' "$(git rev-parse HEAD)" > "$artifact/source-commit.txt"

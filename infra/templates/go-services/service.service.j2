@@ -24,7 +24,9 @@ PrivateDevices=true
 ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths={{ item.state }}
+{% if item.inaccessible | default('') | length > 0 %}
 InaccessiblePaths={{ item.inaccessible }}
+{% endif %}
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true

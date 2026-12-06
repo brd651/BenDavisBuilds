@@ -1,18 +1,25 @@
 // Exercise real Astro loader/schema/routes in an isolated source copy.
-import { mkdtemp, cp, symlink, writeFile, readFile, readdir, rm, access } from 'node:fs/promises';
+import { mkdtemp, cp, writeFile, readFile, readdir, rm, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { constants } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 const source = process.cwd();
 const work = await mkdtemp(join(tmpdir(), 'built-signal-publishing-check-'));
-const build = () => spawnSync(process.execPath, [resolve(source,'node_modules/astro/bin/astro.mjs'), 'build'], { cwd: work, env: {...process.env, ASTRO_TELEMETRY_DISABLED:'1'}, encoding:'utf8', maxBuffer: 8 * 1024 * 1024 });
+const build = () => spawnSync(process.execPath, [resolve(work,'node_modules/astro/bin/astro.mjs'), 'build'], { cwd: work, env: {...process.env, ASTRO_TELEMETRY_DISABLED:'1'}, encoding:'utf8', maxBuffer: 8 * 1024 * 1024 });
 async function exists(path) { try { await access(path); return true; } catch { return false; } }
 async function textFiles(dir) { const result=[]; for(const entry of await readdir(dir,{withFileTypes:true})) { const path=join(dir,entry.name); if(entry.isDirectory()) result.push(...await textFiles(path)); else if(/\.(html|xml|json|js)$/.test(path)) result.push(path); } return result; }
 function fixture(title, extra='') { return `---\ntitle: "${title}"\ndescription: "An automated acceptance fixture, not public editorial material."\ncategory: Acceptance fixture\ntags: [acceptance-fixture]\nsample: true\n${extra}---\n\n## Automatic route\n\nA temporary file tests the actual content loader.\n`; }
 try {
   for (const path of ['src','scripts','public','design/artwork','astro.config.mjs','tsconfig.json','package.json','package-lock.json','built_signal_v1/design']) await cp(resolve(source,path),resolve(work,path),{recursive:true});
-  await symlink(resolve(source,'node_modules'),resolve(work,'node_modules'),'dir');
+  // Astro's virtual component modules must share this copy's real project root.
+  // Directory symlinks resolve framework components back to the source root and
+  // split their compile-metadata cache when ClientRouter is imported.
+  await cp(resolve(source,'node_modules'),resolve(work,'node_modules'), {
+    recursive:true, mode:constants.COPYFILE_FICLONE, verbatimSymlinks:true,
+    filter:path=>!/(?:^|[/\\])(?:\.vite|\.astro|\.cache)(?:[/\\]|$)/.test(path),
+  });
   for (const collection of ['writing','archive','projects']) {
     const base=join(work,'src/content',collection); const extra=collection==='archive'?'historical: true\n':'';
     await writeFile(join(base,'draft-sentinel.md'),fixture('draft-sentinel',`${extra}draft: true\nfeatured: true\n`));

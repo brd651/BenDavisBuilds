@@ -26,6 +26,10 @@ export async function createEntranceScene(host: HTMLElement, images: [string,str
   const renderer = new WebGLRenderer({ alpha: true, antialias: false, powerPreference: 'low-power' });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.setClearColor(0x000000,0);
+  const gl=renderer.getContext();
+  const info=gl.getExtension('WEBGL_debug_renderer_info');
+  const device=info?String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)):'';
+  const software=/swiftshader|llvmpipe|software|softpipe/i.test(device);
   renderer.domElement.setAttribute('aria-hidden','true');
   host.append(renderer.domElement);
   const scene = new Scene(); const camera = new PerspectiveCamera(35,1,.1,20);
@@ -58,7 +62,7 @@ export async function createEntranceScene(host: HTMLElement, images: [string,str
   let target=0, pointerX=0,pointerY=0,kind:EntranceKind|undefined,progress=0,motion=true;
   function resize() {
     const rect=host.getBoundingClientRect();width=Math.max(1,rect.width);height=Math.max(1,rect.height);mobile=width<=700;
-    const limit=mobile?settings.mobilePixels:settings.maxPixels;
+    const limit=software?settings.softwarePixels:mobile?settings.mobilePixels:settings.maxPixels;
     renderer.setPixelRatio(Math.min(devicePixelRatio||1,settings.maxPixelRatio,Math.sqrt(limit/(width*height))));
     renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();
   }

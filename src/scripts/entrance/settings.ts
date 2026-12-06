@@ -9,6 +9,7 @@ export const entranceSettings = {
   maxPixelRatio: 1.5,
   maxPixels: 2_400_000,
   mobilePixels: 900_000,
+  softwarePixels: 400_000,
   glyphPixels: 14,
   desktopFps: 45,
 };

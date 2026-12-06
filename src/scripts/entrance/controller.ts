@@ -20,7 +20,7 @@ function initialize() {
   try { disabled=localStorage.getItem('built-signal-entrance-motion')==='off'; } catch { /* Static links do not depend on storage. */ }
   let scene:SceneController|undefined,frame=0,last=0,visible=true,destroyed=false;
   let state:'idle'|'preparing'|'animating'='idle';
-  let target:EntranceKind|undefined,url='',animationElapsed=0,timer=0;
+  let target:EntranceKind|undefined,url='',animationStarted:number|undefined,timer=0;
   let overlay:HTMLElement|undefined;
   const enabled=()=>!disabled&&!reduced.matches;
   const mediaMotion=()=>{scene?.motion(enabled());control.textContent=enabled()?'Motion on':'Motion off';control.setAttribute('aria-pressed',String(enabled()));control.setAttribute('aria-label','Entrance motion');control.disabled=reduced.matches;control.title=reduced.matches?'Motion is off to respect your system preference':enabled()?'Turn entrance motion off':'Turn entrance motion on';root.querySelectorAll('[data-path]').forEach(link=>link.toggleAttribute('data-astro-reload',!scene||!enabled()));wake();};
@@ -38,10 +38,10 @@ function initialize() {
     const delta=last?Math.min(.05,(now-last)/1000):1/60;last=now;
     if(state==='animating'&&target) {
       const duration=target==='leadership'?settings.leadershipDuration:settings.buildingDuration;
-      // Advance only through frames we can actually present. A native document
-      // swap/compositor delay must not consume the entire effect offscreen.
-      animationElapsed += delta * 1000;
-      const progress=Math.min(1,animationElapsed/duration);
+      // Anchor time to the first actual frame, not DOM swap or navigation.
+      // Then retain real duration even when a software GPU presents slowly.
+      animationStarted ??= now;
+      const progress=Math.min(1,(now-animationStarted)/duration);
       root.dataset.transitionProgress=progress.toFixed(3);
       scene.transition(target,progress);
       // HTML exits before moving geometry; the real destination is already underneath.
@@ -135,7 +135,7 @@ function initialize() {
           if(destroyed)return;
           clearTimeout(timer);
           timer=window.setTimeout(fallback,settings.navigationTimeout);
-          state='animating';root.dataset.phase=state;animationElapsed=0;last=0;wake();
+          state='animating';root.dataset.phase=state;animationStarted=undefined;last=0;wake();
         };
         if(event.viewTransition) void event.viewTransition.finished.then(begin,begin);
         else begin();

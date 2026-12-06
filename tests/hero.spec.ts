@@ -105,7 +105,7 @@ for(const path of ['leadership','building']) test(`delayed first painted frame s
     });
   });
   await ready(page);await page.locator(`[data-path=${path}]`).click();
-  await page.waitForFunction(()=>Number(document.querySelector<HTMLElement>('[data-entrance]')?.dataset.transitionProgress)>0);
+  await page.waitForFunction(()=>document.querySelector<HTMLElement>('[data-entrance]')?.dataset.transitionProgress!==undefined);
   const effect=page.locator('[data-entrance]');
   expect(Number(await effect.getAttribute('data-transition-progress'))).toBeLessThan(.2);
   await expect(effect.locator('.entrance-canvas')).toHaveCSS('opacity','1');

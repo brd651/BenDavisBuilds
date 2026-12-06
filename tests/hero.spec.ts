@@ -94,3 +94,21 @@ test('stalled enhanced preparation releases to ordinary navigation',async({page}
   await page.locator('[data-path=leadership]').click();
   await expect(page).toHaveURL('/leadership/',{timeout:10000});await expect(page.locator('[data-entrance]')).toHaveCount(0);
 });
+
+for(const path of ['leadership','building']) test(`delayed first painted frame still presents the ${path} effect`,async({page})=>{
+  await page.addInitScript(()=>{
+    const nativeFrame=window.requestAnimationFrame.bind(window);let delayed=false;
+    window.requestAnimationFrame=callback=>nativeFrame(time=>{
+      if(!delayed&&document.querySelector('[data-phase="animating"]')) {
+        delayed=true;setTimeout(()=>callback(performance.now()),1500);
+      } else callback(time);
+    });
+  });
+  await ready(page);await page.locator(`[data-path=${path}]`).click();
+  await page.waitForFunction(()=>Number(document.querySelector<HTMLElement>('[data-entrance]')?.dataset.transitionProgress)>0);
+  const effect=page.locator('[data-entrance]');
+  expect(Number(await effect.getAttribute('data-transition-progress'))).toBeLessThan(.2);
+  await expect(effect.locator('.entrance-canvas')).toHaveCSS('opacity','1');
+  await expect(effect.locator('.entrance-static')).toBeHidden();
+  await expect(page).toHaveURL(`/${path}/`);await expect(effect).toHaveCount(0);
+});

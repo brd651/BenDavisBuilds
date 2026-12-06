@@ -20,8 +20,8 @@ function initialize() {
   try { disabled=localStorage.getItem('built-signal-entrance-motion')==='off'; } catch { /* Static links do not depend on storage. */ }
   let scene:SceneController|undefined,frame=0,last=0,visible=true,destroyed=false;
   let state:'idle'|'preparing'|'animating'='idle';
-  let target:EntranceKind|undefined,url='',started=0,timer=0;
-  let overlay:HTMLElement|undefined; let carriedStyles:HTMLLinkElement[]=[];
+  let target:EntranceKind|undefined,url='',animationElapsed=0,timer=0;
+  let overlay:HTMLElement|undefined;
   const enabled=()=>!disabled&&!reduced.matches;
   const mediaMotion=()=>{scene?.motion(enabled());control.textContent=enabled()?'Motion on':'Motion off';control.setAttribute('aria-pressed',String(enabled()));control.setAttribute('aria-label','Entrance motion');control.disabled=reduced.matches;control.title=reduced.matches?'Motion is off to respect your system preference':enabled()?'Turn entrance motion off':'Turn entrance motion on';root.querySelectorAll('[data-path]').forEach(link=>link.toggleAttribute('data-astro-reload',!scene||!enabled()));wake();};
   function finish() {
@@ -36,7 +36,11 @@ function initialize() {
     const delta=last?Math.min(.05,(now-last)/1000):1/60;last=now;
     if(state==='animating'&&target) {
       const duration=target==='leadership'?settings.leadershipDuration:settings.buildingDuration;
-      const progress=Math.min(1,(now-started)/duration);
+      // Advance only through frames we can actually present. A native document
+      // swap/compositor delay must not consume the entire effect offscreen.
+      animationElapsed += delta * 1000;
+      const progress=Math.min(1,animationElapsed/duration);
+      root.dataset.transitionProgress=progress.toFixed(3);
       scene.transition(target,progress);
       // HTML exits before moving geometry; the real destination is already underneath.
       for(const el of root.querySelectorAll<HTMLElement>('.entrance-intro,.entrance-paths,.entrance-bottom')) el.style.opacity=String(1-Math.min(1,progress*3.4));
@@ -50,7 +54,7 @@ function initialize() {
   function destroy() {
     if(destroyed)return;destroyed=true;abort.abort();cancelAnimationFrame(frame);clearTimeout(timer);
     resize.disconnect();intersection.disconnect();scene?.dispose();control.hidden=true;root.removeAttribute('aria-busy');
-    carriedStyles.forEach(style=>style.remove()); overlay?.remove();
+    overlay?.remove();
     delete root.dataset.ready;delete root.dataset.initialized;
     root.querySelectorAll('[data-path]').forEach(link=>link.setAttribute('data-astro-reload',''));
     root.style.removeProperty('background');
@@ -96,29 +100,38 @@ function initialize() {
     if(state!=='preparing'||event.to.href!==url){destroy();return;}
     const original=event.swap;
     const rect=root.getBoundingClientRect();
-    const oldLinks=Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
     event.swap=()=>{
       try {
         // Preserve the one live canvas/controller across Astro's real document swap.
         // Only its visual surface survives; the destination owns the actual document.
-        const styles=oldLinks.filter(link=>!Array.from(event.newDocument.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')).some(next=>next.href===link.href)).map(link=>link.cloneNode(true) as HTMLLinkElement);
-        // Homepage's fluid rem scale changes on the destination. Freeze outgoing
-        // type/spacing in pixels so its visual surface cannot shrink mid-cut at 4K.
-        const properties=['font-size','line-height','letter-spacing','padding-top','padding-bottom','padding-left','padding-right','margin-top','margin-bottom','column-gap','row-gap','top','bottom'];
+        // Freeze the outgoing surface before Astro replaces stylesheets (Vite
+        // injects style elements rather than link tags in development). Its GPU
+        // canvas and HTML must remain visible independently of either document.
         for(const el of [root,...root.querySelectorAll<HTMLElement>('*')]) {
           const computed=getComputedStyle(el);
-          const values=properties.map(property=>computed.getPropertyValue(property));
-          properties.forEach((property,index)=>el.style.setProperty(property,values[index]!));
+          const css=Array.from(computed,property=>`${property}:${computed.getPropertyValue(property)};`).join('');
+          el.style.cssText=css;
+          el.style.setProperty('transition','none','important');
+          el.style.setProperty('animation','none','important');
         }
         root.remove();original();
         event.viewTransition?.skipTransition();
-        carriedStyles=styles;document.head.append(...styles);
         overlay=document.createElement('div');overlay.setAttribute('aria-hidden','true');overlay.inert=true;
         Object.assign(overlay.style,{position:'fixed',inset:'0',zIndex:'1000',overflow:'hidden',pointerEvents:'none'});
         Object.assign(root.style,{width:`${rect.width}px`,height:`${rect.height}px`,minHeight:`${rect.height}px`,maxHeight:'none',background:'transparent'});
-        root.querySelector<HTMLElement>('.entrance-static')!.style.visibility='hidden';
+        root.querySelector<HTMLElement>('.entrance-static')!.style.setProperty('display','none','important');
+        host.style.opacity='1';
         overlay.append(root);document.body.append(overlay);
-        visible=true;state='animating';root.dataset.phase=state;started=performance.now();scene?.resize();wake();
+        visible=true;
+        scene?.resize();
+        // skipTransition() is asynchronous: begin only after its screenshot layer
+        // is gone. Rejected native transition promises still permit our effect.
+        const begin=()=>{
+          if(destroyed)return;
+          state='animating';root.dataset.phase=state;animationElapsed=0;last=0;wake();
+        };
+        if(event.viewTransition) void event.viewTransition.finished.then(begin,begin);
+        else begin();
       } catch { fallback(); }
     };
   },{signal});

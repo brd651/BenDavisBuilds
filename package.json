@@ -29,13 +29,15 @@
     "@astrojs/mdx": "8.0.3",
     "@astrojs/rss": "4.0.19",
     "animejs": "4.5.0",
-    "astro": "7.3.8"
+    "astro": "7.3.8",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.10",
     "@axe-core/playwright": "4.13.0",
     "@playwright/test": "1.64.0",
     "@types/node": "24.19.2",
+    "@types/three": "0.187.0",
     "typescript": "5.9.3"
   },
   "packageManager": "npm@11.19.0"

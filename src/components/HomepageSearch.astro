@@ -17,26 +17,36 @@ const pages = [
   </div>
 </details>
 <script>
-  const search = document.querySelector<HTMLDetailsElement>('.homepage-search');
-  const input = search?.querySelector<HTMLInputElement>('input');
-  if (search && input) {
-    const field = search.querySelector<HTMLElement>('.search-field');
-    const count = search.querySelector<HTMLElement>('.search-count');
-    const results = Array.from(search.querySelectorAll<HTMLLIElement>('li[data-search]'));
-    if (field) field.hidden = false;
-    input.addEventListener('input', () => {
-      const words = input.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-      let matches = 0;
-      for (const result of results) {
-        result.hidden = !words.every(word => result.dataset.search?.toLocaleLowerCase().includes(word));
-        if (!result.hidden) matches++;
-      }
-      if (count) count.textContent = `${matches} ${matches === 1 ? 'page' : 'pages'} found.`;
-    });
-    search.addEventListener('keydown', event => {
-      if (event.key === 'Escape') { search.open = false; search.querySelector('summary')?.focus(); }
-    });
+  let lifecycle: AbortController | undefined;
+  function initializeSearch() {
+    lifecycle?.abort(); lifecycle = new AbortController();
+    const signal = lifecycle.signal;
+
+    const search = document.querySelector<HTMLDetailsElement>('.homepage-search');
+    const input = search?.querySelector<HTMLInputElement>('input');
+    if (search && input) {
+      const field = search.querySelector<HTMLElement>('.search-field');
+      const count = search.querySelector<HTMLElement>('.search-count');
+      const results = Array.from(search.querySelectorAll<HTMLLIElement>('li[data-search]'));
+      if (field) field.hidden = false;
+      input.addEventListener('input', () => {
+        const words = input.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+        let matches = 0;
+        for (const result of results) {
+          result.hidden = !words.every(word => result.dataset.search?.toLocaleLowerCase().includes(word));
+          if (!result.hidden) matches++;
+        }
+        if (count) count.textContent = `${matches} ${matches === 1 ? 'page' : 'pages'} found.`;
+      }, { signal });
+      search.addEventListener('keydown', event => {
+        if (event.key === 'Escape') { search.open = false; search.querySelector('summary')?.focus(); }
+      }, { signal });
+    }
+
   }
+  initializeSearch();
+  document.addEventListener("astro:page-load", initializeSearch);
+  document.addEventListener("astro:before-swap", () => lifecycle?.abort());
 </script>
 <style>
   .homepage-search { position: relative; }

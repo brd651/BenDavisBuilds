@@ -1,14 +1,14 @@
 ---
 import Base from '../layouts/Base.astro';
 import Card from '../components/Card.astro';
-import HomepageHero from '../components/HomepageHero.astro';
+import Entrance from '../components/entrance/Entrance.astro';
 import ProjectArtwork from '../components/ProjectArtwork.astro';
 import CurrentMotion from '../components/homepage/CurrentMotion.astro';
 import ReadingCard from '../components/homepage/ReadingCard.astro';
 import { homepageContent } from '../data/homepage';
 ---
-<Base title="Built Signal" description="Leading teams, building things, and sharing what I learn. Technical leadership, hands-on experiments, and field notes from Ben Davis." homepageHero sampleContent={false} socialMetadata>
-  <HomepageHero />
+<Base title="Built Signal" description="Leading teams, building things, and sharing what I learn. Technical leadership, hands-on experiments, and field notes from Ben Davis." entrance sampleContent={false} socialMetadata>
+  <Entrance />
   <div class="shell home-editorial">
     <section class="home-section" aria-labelledby="explore-heading">
       <header class="section-intro"><p class="eyebrow">01 / Explore</p><h2 id="explore-heading">Different paths.<br />The same curiosity.</h2></header>

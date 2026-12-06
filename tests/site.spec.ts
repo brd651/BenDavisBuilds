@@ -75,7 +75,8 @@ test('content, navigation and dark theme survive without JavaScript', async ({ b
   for (const route of routes) {
     await page.goto(route);
     await expect(page.locator('h1')).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
+    if (route === '/') await expect(page.locator('.entrance-paths a')).toHaveCount(2);
+    else await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(page.getByLabel('Appearance')).toBeHidden();
   }

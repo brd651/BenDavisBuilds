@@ -6,11 +6,11 @@ for (const theme of ['dark', 'light']) for (const [width, height] of [[390,844],
     await page.setViewportSize({ width, height });
     await page.addInitScript(t => localStorage.setItem('built-signal-theme', t), theme);
     await page.goto('/');
-    await expect(page.locator('h1')).toHaveText('Systems for a more interesting tomorrow.');
-    await expect(page.locator('.hero-support')).toHaveText('Leading teams, building things, and sharing what I learn.');
-    await expect(page.locator('.built-hero a')).toHaveCount(0);
+    await expect(page.locator('h1')).toHaveText('I lead teams. I still build.');
+    await expect(page.locator('.entrance-paths a')).toHaveCount(2);
+    await expect(page.locator('.site-header')).toHaveCount(0);
     const headings = await page.locator('main h2').allTextContents();
-    expect(headings).toEqual(['Different paths.The same curiosity.', "What I'm working through.", 'What has my attention.', "Curiosity doesn't switch off."]);
+    expect(headings).toEqual(['Leadership', 'Building', 'Different paths.The same curiosity.', "What I'm working through.", 'What has my attention.', "Curiosity doesn't switch off."]);
     expect(await page.locator('body').innerText()).not.toMatch(/lorem ipsum|\bsample\b|development preview|simulated lab/i);
     await expect(page.getByText('Reading list in progress.', { exact: true })).toBeVisible();
     await expect(page.locator('.social-note')).toHaveCount(2);

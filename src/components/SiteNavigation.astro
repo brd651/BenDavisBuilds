@@ -23,52 +23,62 @@ const destinations = [
   </nav>
 </div>
 <script>
-  const group = document.querySelector<HTMLElement>('.navigation-group');
-  const toggle = group?.querySelector<HTMLButtonElement>('.mobile-navigation-toggle');
-  const nav = group?.querySelector<HTMLElement>('nav');
-  const mobile = matchMedia('(max-width: 1100px)');
-  const dropdowns = Array.from(group?.querySelectorAll<HTMLDetailsElement>('.navigation-dropdown') ?? []);
-  function closeDropdowns() { dropdowns.forEach(dropdown => { dropdown.open = false; dropdown.querySelector('summary')?.setAttribute('aria-expanded', 'false'); }); }
-  function setMenu(open: boolean) {
-    if (!toggle || !nav) return;
-    group!.dataset.menuOpen = String(open);
-    toggle.setAttribute('aria-expanded', String(open));
-    nav.hidden = mobile.matches && !open;
-    if (!open) closeDropdowns();
-  }
-  if (group && toggle && nav) {
-    toggle.hidden = !mobile.matches;
-    setMenu(false);
-    toggle.addEventListener('click', () => setMenu(toggle.getAttribute('aria-expanded') !== 'true'));
-    mobile.addEventListener('change', () => { toggle.hidden = !mobile.matches; setMenu(false); });
-    dropdowns.forEach(dropdown => {
-      const summary = dropdown.querySelector('summary')!;
-      summary.setAttribute('aria-expanded', String(dropdown.open));
-      dropdown.addEventListener('toggle', () => {
+  let lifecycle: AbortController | undefined;
+  function initializeNavigation() {
+    lifecycle?.abort(); lifecycle = new AbortController();
+    const signal = lifecycle.signal;
+
+    const group = document.querySelector<HTMLElement>('.navigation-group');
+    const toggle = group?.querySelector<HTMLButtonElement>('.mobile-navigation-toggle');
+    const nav = group?.querySelector<HTMLElement>('nav');
+    const mobile = matchMedia('(max-width: 1100px)');
+    const dropdowns = Array.from(group?.querySelectorAll<HTMLDetailsElement>('.navigation-dropdown') ?? []);
+    function closeDropdowns() { dropdowns.forEach(dropdown => { dropdown.open = false; dropdown.querySelector('summary')?.setAttribute('aria-expanded', 'false'); }); }
+    function setMenu(open: boolean) {
+      if (!toggle || !nav) return;
+      group!.dataset.menuOpen = String(open);
+      toggle.setAttribute('aria-expanded', String(open));
+      nav.hidden = mobile.matches && !open;
+      if (!open) closeDropdowns();
+    }
+    if (group && toggle && nav) {
+      toggle.hidden = !mobile.matches;
+      setMenu(false);
+      toggle.addEventListener('click', () => setMenu(toggle.getAttribute('aria-expanded') !== 'true'), { signal });
+      mobile.addEventListener('change', () => { toggle.hidden = !mobile.matches; setMenu(false); }, { signal });
+      dropdowns.forEach(dropdown => {
+        const summary = dropdown.querySelector('summary')!;
         summary.setAttribute('aria-expanded', String(dropdown.open));
-        if (dropdown.open) dropdowns.filter(other => other !== dropdown).forEach(other => { other.open = false; });
+        dropdown.addEventListener('toggle', () => {
+          summary.setAttribute('aria-expanded', String(dropdown.open));
+          if (dropdown.open) dropdowns.filter(other => other !== dropdown).forEach(other => { other.open = false; });
+        }, { signal });
+        dropdown.addEventListener('keydown', event => {
+          if (event.key === 'Escape' && dropdown.open) {
+            event.preventDefault(); event.stopPropagation(); dropdown.open = false;
+            summary.setAttribute('aria-expanded', 'false'); summary.focus();
+          }
+        }, { signal });
+        dropdown.addEventListener('focusout', event => {
+          if (event.relatedTarget instanceof Node && !dropdown.contains(event.relatedTarget)) { dropdown.open = false; summary.setAttribute('aria-expanded', 'false'); }
+        }, { signal });
       });
-      dropdown.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && dropdown.open) {
-          event.preventDefault(); event.stopPropagation(); dropdown.open = false;
-          summary.setAttribute('aria-expanded', 'false'); summary.focus();
+      group.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && mobile.matches && toggle.getAttribute('aria-expanded') === 'true') { event.preventDefault(); setMenu(false); toggle.focus(); }
+      }, { signal });
+      document.addEventListener('click', event => {
+        if (event.target instanceof Node) {
+          dropdowns.forEach(dropdown => { if (!dropdown.contains(event.target as Node)) { dropdown.open = false; dropdown.querySelector('summary')?.setAttribute('aria-expanded', 'false'); } });
+          if (!group.contains(event.target)) setMenu(false);
         }
-      });
-      dropdown.addEventListener('focusout', event => {
-        if (event.relatedTarget instanceof Node && !dropdown.contains(event.relatedTarget)) { dropdown.open = false; summary.setAttribute('aria-expanded', 'false'); }
-      });
-    });
-    group.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && mobile.matches && toggle.getAttribute('aria-expanded') === 'true') { event.preventDefault(); setMenu(false); toggle.focus(); }
-    });
-    document.addEventListener('click', event => {
-      if (event.target instanceof Node) {
-        dropdowns.forEach(dropdown => { if (!dropdown.contains(event.target as Node)) { dropdown.open = false; dropdown.querySelector('summary')?.setAttribute('aria-expanded', 'false'); } });
-        if (!group.contains(event.target)) setMenu(false);
-      }
-    });
-    group.addEventListener('focusout', event => { if (event.relatedTarget instanceof Node && !group.contains(event.relatedTarget)) setMenu(false); });
+      }, { signal });
+      group.addEventListener('focusout', event => { if (event.relatedTarget instanceof Node && !group.contains(event.relatedTarget)) setMenu(false); }, { signal });
+    }
+
   }
+  initializeNavigation();
+  document.addEventListener("astro:page-load", initializeNavigation);
+  document.addEventListener("astro:before-swap", () => lifecycle?.abort());
 </script>
 <style>
   .navigation-group { min-width: 0; }

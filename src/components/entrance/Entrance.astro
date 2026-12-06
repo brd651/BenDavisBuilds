@@ -1,0 +1,83 @@
+---
+import { getImage } from 'astro:assets';
+import leadership from '../../assets/entrance/leadership.jpg';
+import building from '../../assets/entrance/building.jpg';
+import ThemeControl from '../ThemeControl.astro';
+import tokens from '../../../built_signal_v1/design/built-signal.tokens.json';
+const cinematic = {'--entrance-ink':tokens.dark.page,'--entrance-paper':tokens.dark.text,'--entrance-muted':tokens.dark.muted};
+const photos = await Promise.all([leadership, building].map(src => getImage({src, width: src.width, format: 'webp', quality: 88})));
+---
+<section style={cinematic} class="entrance" aria-label="Choose Leadership or Building" data-entrance data-leadership-image={photos[0]!.src} data-building-image={photos[1]!.src}>
+  <div class="entrance-static" aria-hidden="true"><img src={photos[0]!.src} width={leadership.width} height={leadership.height} alt="" fetchpriority="high" /><img src={photos[1]!.src} width={building.width} height={building.height} alt="" /></div>
+  <div class="entrance-canvas" aria-hidden="true"></div>
+  <div class="entrance-seam" aria-hidden="true"></div>
+  <header class="entrance-intro"><p class="entrance-name">Ben Davis</p><h1>I lead teams. <em>I still build.</em></h1></header>
+  <div class="entrance-paths">
+    <a class="entrance-path entrance-leadership" href="/leadership/" data-astro-reload data-path="leadership">
+      <span class="entrance-index" aria-hidden="true">01 <span>People &amp; direction</span></span>
+      <h2>Leadership</h2><p>Develop people. Strengthen teams.<br />Scale what works.</p>
+      <span class="entrance-action">Explore leadership <span aria-hidden="true">↗</span></span>
+    </a>
+    <a class="entrance-path entrance-building" href="/building/" data-astro-reload data-path="building">
+      <span class="entrance-index" aria-hidden="true">02 <span>Systems &amp; exploration</span></span>
+      <h2>Building</h2><p>Design solutions. Build and test.<br />Share what I learn.</p>
+      <span class="entrance-action">Explore my work <span aria-hidden="true">↗</span></span>
+    </a>
+  </div>
+  <footer class="entrance-bottom"><p>Cybersecurity <span>·</span> Solutions engineering <span>·</span> AI security</p><div class="entrance-controls"><button class="entrance-motion" type="button" hidden aria-pressed="false">Motion on</button><ThemeControl /></div></footer>
+  <p class="sr-only" role="status" data-entrance-status></p>
+</section>
+<script>import '../../scripts/entrance/controller';</script>
+<style>
+  .entrance { position: relative; isolation: isolate; overflow: hidden; min-height: 740px; height: 100svh; max-height: 1800px; background: var(--entrance-ink); color: var(--entrance-paper); }
+  .entrance-static, .entrance-canvas, .entrance-seam { position: absolute; inset: 0; pointer-events: none; }
+  .entrance-static { display: grid; grid-template-columns: 1fr 1fr; }
+  .entrance-static img { width: 100%; height: 100%; min-height: 0; object-fit: cover; opacity: .8; }
+  .entrance-static::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, var(--entrance-ink) 0%, transparent 48%, var(--entrance-ink) 100%); opacity: .85; }
+  .entrance-canvas { opacity: 0; transition: opacity .5s; }
+  [data-ready] .entrance-canvas { opacity: 1; }
+  .entrance-canvas :global(canvas) { display: block; width: 100%; height: 100%; }
+  .entrance-seam { left: 50%; width: 1px; background: linear-gradient(180deg, transparent 8%, var(--bs-scarlet) 35%, var(--bs-scarlet) 75%, transparent); opacity: .7; }
+  [data-ready] .entrance-seam { display: none; }
+  .entrance-intro { text-shadow: 0 2px 15px var(--entrance-ink); position: absolute; top: clamp(2.5rem, 6svh, 7rem); left: 1.5rem; right: 1.5rem; text-align: center; pointer-events: none; }
+  .entrance-name { margin-bottom: 1.4rem; font-size: .82rem; letter-spacing: .35em; text-transform: uppercase; }
+  .entrance-name::before { content: ''; display: inline-block; width: 2px; height: .9em; margin-right: .9rem; background: var(--bs-scarlet); }
+  h1 { margin: 0; font-size: clamp(2.5rem, 4.3vw, 5.5rem); font-weight: 480; line-height: 1.15; letter-spacing: -.055em; }
+  h1 em { font-family: Georgia, serif; font-weight: 400; color: var(--bs-brass); }
+  .entrance-paths { position: absolute; inset: 30% max(5vw, calc((100vw - 1680px) / 2)) 16%; display: grid; grid-template-columns: 1fr 1fr; gap: clamp(3rem, 12vw, 15rem); }
+  .entrance-path { display: flex; flex-direction: column; justify-content: end; text-decoration: none; text-shadow: 0 2px 12px var(--entrance-ink), 0 1px 3px var(--entrance-ink); padding: 1.25rem .5rem; min-width: 0; border-radius: 3px; }
+  .entrance-index { display: flex; align-items: center; gap: 1.3rem; color: var(--bs-brass); font: .75rem/1.5 ui-monospace, monospace; }
+  .entrance-index span { font-family: inherit; text-transform: uppercase; letter-spacing: .17em; }
+  h2 { font-size: clamp(2.8rem, 5.8vw, 7.4rem); font-weight: 500; letter-spacing: -.06em; margin: 1.1rem 0 1.2rem; }
+  .entrance-path p { color: var(--entrance-muted); font-size: clamp(1rem, 1.15vw, 1.25rem); line-height: 1.7; margin-bottom: 1.7rem; }
+  .entrance-action { display: flex; align-items: center; gap: 2.5rem; width: fit-content; border-bottom: 1px solid var(--bs-brass); padding-bottom: .6rem; font-size: .875rem; color: var(--entrance-paper); }
+  .entrance-action span { font-size: 1.5rem; transition: transform .25s; }
+  .entrance-path:hover .entrance-action span, .entrance-path:focus-visible .entrance-action span { transform: translate(4px,-4px); }
+  .entrance-path:focus-visible { outline-color: var(--entrance-paper); outline-offset: 8px; }
+  .entrance-bottom { position: absolute; bottom: 1.5rem; left: max(5vw, calc((100vw - 1680px) / 2)); right: max(5vw, calc((100vw - 1680px) / 2)); display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; }
+  .entrance-bottom p { margin: 0; color: var(--entrance-muted); font-size: .65rem; line-height: 1.8; text-transform: uppercase; letter-spacing: .14em; }
+  .entrance-bottom p span { color: var(--bs-brass); padding-inline: .6rem; }
+  .entrance-controls { display: flex; align-items: center; gap: .5rem; }
+  .entrance-motion { white-space: nowrap; color: var(--entrance-muted); background: transparent; border: 1px solid color-mix(in srgb, var(--entrance-muted) 40%, transparent); border-radius: 3px; min-height: 44px; padding: .5rem .75rem; font: inherit; font-size: .75rem; cursor: pointer; }
+  .entrance-controls :global(.theme-control) { color: var(--entrance-paper); }
+  .entrance-controls :global(summary) { color: var(--entrance-paper); }
+  .entrance-controls :global(.theme-options) { top: auto; bottom: calc(100% + .5rem); }
+  @media(max-width:700px) {
+    .entrance { height: max(900px, 100svh); min-height: 900px; max-height: none; }
+    .entrance-static { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+    .entrance-static img { object-position: center 43%; }
+    .entrance-seam { left: 0; top: 50%; width: 100%; height: 1px; }
+    .entrance-intro { top: 2.2rem; }
+    h1 { font-size: clamp(1.8rem, 6.2vw, 2.5rem); } h1 em { white-space: nowrap; }
+    .entrance-name { font-size: .7rem; margin-bottom: 1rem; }
+    .entrance-paths { inset: 160px 1.5rem 110px; grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; gap: 2.5rem; }
+    .entrance-path { padding-block: 1.2rem; }
+    h2 { font-size: 3.2rem; margin-block: .8rem; }
+    .entrance-index { font-size: .65rem; }
+    .entrance-path p { font-size: .9375rem; margin-bottom: 1rem; }
+    .entrance-bottom { left: 1.5rem; right: 1.5rem; bottom: 1rem; gap: .6rem; align-items: end; }
+    .entrance-bottom p { max-width: 21ch; font-size: .58rem; letter-spacing: .05em; }
+    .entrance-bottom p span { padding-inline: .2rem; }
+  }
+  @media(prefers-reduced-motion:reduce) { .entrance-canvas, .entrance-action span { transition: none; } }
+</style>

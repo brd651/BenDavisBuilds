@@ -7,9 +7,12 @@ import HomepageSearch from '../components/HomepageSearch.astro';
 import ThemeControl from '../components/ThemeControl.astro';
 import SiteNavigation from '../components/SiteNavigation.astro';
 import HeroViewport from '../components/HeroViewport.astro';
-interface Props { noindex?: boolean; title: string; description?: string; homepageHero?: boolean; sampleContent?: boolean; socialMetadata?: boolean; articleMetadata?: { publishedAt?: string; updatedAt?: string; author?: string; image?: string; imageAlt?: string } }
+import { ClientRouter } from 'astro:transitions';
+interface Props { noindex?: boolean; title: string; description?: string; homepageHero?: boolean; entrance?: boolean; sampleContent?: boolean; socialMetadata?: boolean; articleMetadata?: { publishedAt?: string; updatedAt?: string; author?: string; image?: string; imageAlt?: string } }
 const { title, homepageHero = false, sampleContent = true, description = 'Built Signal development template. Clearly labeled sample content.' } = Astro.props;
 const path = Astro.url.pathname;
+const entrance = Astro.props.entrance === true;
+const entranceNavigation = ['/', '/leadership/', '/building/'].includes(path);
 const noindex = Astro.props.noindex === true || import.meta.env.PUBLIC_NOINDEX === 'true' || !(await indexableUrls()).includes(path);
 const canonical = new URL(path, Astro.site);
 const socialImage = new URL(Astro.props.articleMetadata?.image || '/identity/og-default.png', Astro.site);
@@ -52,13 +55,14 @@ const articleMetadata = Astro.props.articleMetadata;
       {articleMetadata.author && <meta name="author" content={articleMetadata.author} />}
 
     </>}
+    {entranceNavigation && <ClientRouter fallback="swap" />}
     <slot name="head" />
     <link rel="icon" type="image/svg+xml" href="/identity/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/identity/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/identity/favicon-16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/identity/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
-    <script is:inline>
+    <script is:inline data-astro-rerun>
       (() => {
         document.documentElement.dataset.navigationEnhanced = 'true';
         let preference = 'dark';
@@ -68,56 +72,65 @@ const articleMetadata = Astro.props.articleMetadata;
       })();
     </script>
   </head>
-  <body class:list={[{ homepage: homepageHero }]}>
+  <body class:list={[{ homepage: homepageHero || entrance, "entrance-page": entrance }]}>
     <a class="skip-link" href="#main">Skip to content</a>
-    {!homepageHero && <div class="development-notice"><span class="notice-label">Development preview</span><span>{sampleContent ? 'Sample content · design in progress' : 'Sample content elsewhere · design in progress'}</span></div>}
-    <header class:list={["site-header", "shell", { "homepage-header": homepageHero }]}>
+    {!homepageHero && !entrance && <div class="development-notice"><span class="notice-label">Development preview</span><span>{sampleContent ? 'Sample content · design in progress' : 'Sample content elsewhere · design in progress'}</span></div>}
+    {!entrance && <header class:list={["site-header", "shell", { "homepage-header": homepageHero }]}>
       <a class="wordmark" href="/"><BrandMark /><span class="wordmark-type"><strong>Ben Davis</strong><small>BEN DAVIS BUILDS</small></span></a>
       <SiteNavigation />
       <HomepageSearch />
       <ThemeControl />
-    </header>
+    </header>}
     {homepageHero && <HeroViewport />}
-    <main id="main" class:list={["shell", { "homepage-main": homepageHero }]} tabindex="-1"><slot /></main>
+    <main id="main" class:list={["shell", { "homepage-main": homepageHero || entrance }]} tabindex="-1"><slot /></main>
     <SiteFooter />
     <script>
-      const control = document.querySelector<HTMLDetailsElement>('.theme-control');
-      const trigger = control?.querySelector<HTMLElement>('summary');
-      const choices = control?.querySelectorAll<HTMLButtonElement>('[data-theme-choice]');
-      const media = window.matchMedia('(prefers-color-scheme: light)');
-      type Theme = 'dark' | 'light' | 'system';
-      let preference = (document.documentElement.dataset.themePreference || 'dark') as Theme;
-      function applyTheme() {
-        const theme = preference === 'system' ? (media.matches ? 'light' : 'dark') : preference;
-        document.documentElement.dataset.theme = theme;
-        document.documentElement.dataset.themePreference = preference;
-        choices?.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.themeChoice === preference)));
-        if (trigger) trigger.title = `Appearance: ${preference}${preference === 'system' ? ` (${theme})` : ''}`;
-      }
-      if (control && trigger && choices) {
-        applyTheme();
-        control.hidden = false;
-        choices.forEach(button => button.addEventListener('click', () => {
-          const selected = button.dataset.themeChoice;
-          if (selected !== 'dark' && selected !== 'light' && selected !== 'system') return;
-          preference = selected;
-          try { localStorage.setItem('built-signal-theme', preference); } catch {}
+      let themeLifecycle: AbortController | undefined;
+      function initializeTheme() {
+      themeLifecycle?.abort();
+      themeLifecycle = new AbortController();
+      const signal = themeLifecycle.signal;
+        const control = document.querySelector<HTMLDetailsElement>('.theme-control');
+        const trigger = control?.querySelector<HTMLElement>('summary');
+        const choices = control?.querySelectorAll<HTMLButtonElement>('[data-theme-choice]');
+        const media = window.matchMedia('(prefers-color-scheme: light)');
+        type Theme = 'dark' | 'light' | 'system';
+        let preference = (document.documentElement.dataset.themePreference || 'dark') as Theme;
+        function applyTheme() {
+          const theme = preference === 'system' ? (media.matches ? 'light' : 'dark') : preference;
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.dataset.themePreference = preference;
+          choices?.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.themeChoice === preference)));
+          if (trigger) trigger.title = `Appearance: ${preference}${preference === 'system' ? ` (${theme})` : ''}`;
+        }
+        if (control && trigger && choices) {
           applyTheme();
-          control.open = false;
-          trigger.focus();
-        }));
-        control.addEventListener('keydown', event => {
-          if (event.key === 'Escape' && control.open) {
-            event.preventDefault();
+          control.hidden = false;
+          choices.forEach(button => button.addEventListener('click', () => {
+            const selected = button.dataset.themeChoice;
+            if (selected !== 'dark' && selected !== 'light' && selected !== 'system') return;
+            preference = selected;
+            try { localStorage.setItem('built-signal-theme', preference); } catch {}
+            applyTheme();
             control.open = false;
             trigger.focus();
-          }
-        });
-        document.addEventListener('click', event => {
-          if (event.target instanceof Node && !control.contains(event.target)) control.open = false;
-        });
-        media.addEventListener('change', () => { if (preference === 'system') applyTheme(); });
+          }, { signal }));
+          control.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && control.open) {
+              event.preventDefault();
+              control.open = false;
+              trigger.focus();
+            }
+          }, { signal });
+          document.addEventListener('click', event => {
+            if (event.target instanceof Node && !control.contains(event.target)) control.open = false;
+          }, { signal });
+          media.addEventListener('change', () => { if (preference === 'system') applyTheme(); }, { signal });
+        }
       }
+      initializeTheme();
+      document.addEventListener('astro:page-load', initializeTheme);
+      document.addEventListener('astro:before-swap', () => themeLifecycle?.abort());
     </script>
   </body>
 </html>

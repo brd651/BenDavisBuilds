@@ -1,0 +1,23 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Building" description="Hands-on solutions engineering, architecture, cybersecurity, AI security, and the notes I keep along the way." sampleContent={false}>
+  <article class="building-page">
+    <header><p class="eyebrow">Systems / Security / Exploration</p><h1>Stay curious.<br /><em>Build something.</em></h1><p class="lead">Design solutions. Build and test. Share what I learn.</p></header>
+    <section aria-labelledby="building-work"><h2 id="building-work">Understand it by working with it.</h2><p>Networking, security, AI, and automation make more sense when you can experiment, recover, and try again. These are the places I use to work through those questions.</p>
+      <div class="building-links"><a href="/projects/"><span class="eyebrow">01 / Projects</span><h3>From a question to an experiment.</h3><p>Explore the project direction and the clearly labeled demonstration layouts.</p><span>Explore projects →</span></a><a href="/writing/"><span class="eyebrow">02 / Writing</span><h3>Keep what the work teaches you.</h3><p>Notes, decisions, and lessons from engineering and leadership, alongside sample articles.</p><span>Read the field notes →</span></a><a href="/lab/"><span class="eyebrow">03 / Lab</span><h3>Make the recovery path part of the work.</h3><p>A public, static simulation of a build workflow. No live connection to private systems.</p><span>View the simulated workflow →</span></a></div>
+    </section><footer><p>The technical work and the people doing it belong together.</p><a href="/leadership/">How I lead →</a><a href="/about/">About Ben →</a></footer>
+  </article>
+</Base>
+<style>
+  .building-page { max-width: 1120px; margin: 0 auto; padding-block: clamp(3rem,7vw,7rem); }
+  header { padding-bottom: 4rem; border-bottom: 1px solid var(--bs-line); }
+  h1 { font-size: clamp(3.5rem,7vw,7rem); max-width: 15ch; }
+  h1 em { font-family: Georgia,serif; font-weight: 400; color: var(--bs-accentText); }
+  section { padding-block: 4rem; } section > p { max-width: 65ch; color: var(--bs-muted); }
+  .building-links { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 2rem; margin-top: 3rem; }
+  .building-links a { display: block; text-decoration: none; border-top: 2px solid var(--bs-brass); padding-block: 1.5rem; }
+  .building-links .eyebrow { display: block; margin-bottom: 1.5rem; } .building-links p { color: var(--bs-muted); } .building-links a > span:last-child { text-decoration: underline; }
+  footer { border-top: 1px solid var(--bs-line); padding-top: 2rem; } footer a { display: inline-block; margin: .5rem 2rem .5rem 0; }
+  @media(max-width:700px) { .building-links { grid-template-columns: 1fr; gap: 1rem; } }
+</style>

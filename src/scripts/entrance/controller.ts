@@ -26,7 +26,9 @@ function initialize() {
   const mediaMotion=()=>{scene?.motion(enabled());control.textContent=enabled()?'Motion on':'Motion off';control.setAttribute('aria-pressed',String(enabled()));control.setAttribute('aria-label','Entrance motion');control.disabled=reduced.matches;control.title=reduced.matches?'Motion is off to respect your system preference':enabled()?'Turn entrance motion off':'Turn entrance motion on';root.querySelectorAll('[data-path]').forEach(link=>link.toggleAttribute('data-astro-reload',!scene||!enabled()));wake();};
   function finish() {
     const destination=document.querySelector<HTMLElement>('main');
-    destroy(); destination?.focus({preventScroll:true});
+    destroy();
+    // Focus once the destination can paint after the overlay/context is removed.
+    requestAnimationFrame(()=>{if(destination?.isConnected)destination.focus({preventScroll:true});});
   }
   function fallback() { const destination=url; destroy(); if(destination) location.assign(destination); }
   function tick(now:number) {
@@ -115,6 +117,9 @@ function initialize() {
           el.style.setProperty('animation','none','important');
         }
         root.remove();original();
+        // Skipping intentionally rejects ready in current Chromium. Consume that
+        // promise before skipping; finished still controls our GPU handoff.
+        void event.viewTransition?.ready.catch(()=>{});
         event.viewTransition?.skipTransition();
         overlay=document.createElement('div');overlay.setAttribute('aria-hidden','true');overlay.inert=true;
         Object.assign(overlay.style,{position:'fixed',inset:'0',zIndex:'1000',overflow:'hidden',pointerEvents:'none'});
@@ -128,6 +133,8 @@ function initialize() {
         // is gone. Rejected native transition promises still permit our effect.
         const begin=()=>{
           if(destroyed)return;
+          clearTimeout(timer);
+          timer=window.setTimeout(fallback,settings.navigationTimeout);
           state='animating';root.dataset.phase=state;animationElapsed=0;last=0;wake();
         };
         if(event.viewTransition) void event.viewTransition.finished.then(begin,begin);

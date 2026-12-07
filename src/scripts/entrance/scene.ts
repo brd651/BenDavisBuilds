@@ -1,13 +1,13 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, PlaneGeometry, ShaderMaterial,
   Mesh, TextureLoader, CanvasTexture, Vector2, Color, SRGBColorSpace,
-  LinearFilter, MeshBasicMaterial, DoubleSide,
+  LinearFilter, MeshBasicMaterial, DoubleSide, BufferGeometry, Float32BufferAttribute,
 } from 'three';
 import { entranceSettings as settings } from './settings';
 import { vertexShader, fragmentShader } from './shaders';
 import tokens from '../../../built_signal_v1/design/built-signal.tokens.json';
 
-type Panel = { background: Mesh<PlaneGeometry, ShaderMaterial>; foreground: Mesh<PlaneGeometry, ShaderMaterial> };
+type Panel = { background: Mesh<BufferGeometry, ShaderMaterial>; foreground: Mesh<BufferGeometry, ShaderMaterial> };
 export type EntranceKind = 'leadership' | 'building';
 
 function glyphAtlas() {
@@ -34,7 +34,25 @@ export async function createEntranceScene(host: HTMLElement, images: [string,str
   host.append(renderer.domElement);
   const scene = new Scene(); const camera = new PerspectiveCamera(35,1,.1,20);
   camera.position.z = 1/Math.tan(35*Math.PI/360);
-  const geometry = new PlaneGeometry(1,1,24,36);
+  // Two disconnected half-sheets also let stacked mobile photos open along
+  // the same vertical cut without stretching triangles across the opening.
+  const geometry = new BufferGeometry();
+  const positions:number[]=[],uvs:number[]=[],leaves:number[]=[],indices:number[]=[];
+  for(let leaf=0;leaf<2;leaf++) {
+    const half=new PlaneGeometry(.5,1,32,48);
+    const position=half.getAttribute('position'),uv=half.getAttribute('uv');
+    const offset=positions.length/3;
+    for(let vertex=0;vertex<position.count;vertex++) {
+      positions.push(position.getX(vertex)+(leaf===0?-.25:.25),position.getY(vertex),0);
+      uvs.push(uv.getX(vertex)*.5+leaf*.5,uv.getY(vertex));leaves.push(leaf);
+    }
+    for(const index of half.index!.array)indices.push(index+offset);
+    half.dispose();
+  }
+  geometry.setAttribute('position',new Float32BufferAttribute(positions,3));
+  geometry.setAttribute('uv',new Float32BufferAttribute(uvs,2));
+  geometry.setAttribute('aLeaf',new Float32BufferAttribute(leaves,1));
+  geometry.setIndex(indices);
   const atlas = glyphAtlas();
   const loader = new TextureLoader();
   const loaded: import('three').Texture[] = [];
@@ -47,10 +65,10 @@ export async function createEntranceScene(host: HTMLElement, images: [string,str
   const colors = { ink: new Color(palette.navy), paper: new Color(palette.ivory), scarlet: new Color(tokens.dark.scarlet), brass: new Color(palette.brass), code: new Color('#A2D9B9') };
   const panels: Panel[] = images.map((_,i)=>{
     const make = (foreground: boolean) => {
-      const material = new ShaderMaterial({ vertexShader, fragmentShader, transparent:true, depthWrite:false, side:DoubleSide, uniforms:{
+      const material = new ShaderMaterial({ vertexShader, fragmentShader, transparent:true, depthWrite:!foreground, forceSinglePass:true, side:DoubleSide, uniforms:{
         uPhoto:{value:loaded[i]},uGlyphs:{value:atlas},uCover:{value:new Vector2(1,1)},uPointer:{value:new Vector2()},uGrid:{value:new Vector2(60,60)},
-        uInk:{value:colors.ink},uPaper:{value:colors.paper},uScarlet:{value:colors.scarlet},uBrass:{value:colors.brass},uCode:{value:colors.code},
-        uHover:{value:0},uSide:{value:i},uTime:{value:0},uConvert:{value:0},uFall:{value:0},uCut:{value:0},uOpen:{value:0},uForeground:{value:foreground?1:0},
+        uBack:{value:new Color(tokens.dark.surface)},uInk:{value:colors.ink},uPaper:{value:colors.paper},uScarlet:{value:colors.scarlet},uBrass:{value:colors.brass},uCode:{value:colors.code},
+        uPanelSize:{value:new Vector2(1,2)},uStacked:{value:0},uHover:{value:0},uSide:{value:i},uTime:{value:0},uConvert:{value:0},uFall:{value:0},uCut:{value:0},uOpen:{value:0},uForeground:{value:foreground?1:0},
       }});
       const mesh=new Mesh(geometry,material); mesh.renderOrder=foreground?2:0;scene.add(mesh);return mesh;
     };
@@ -74,9 +92,12 @@ export async function createEntranceScene(host: HTMLElement, images: [string,str
     split+=((mobile || !motion ? .5 : .5+hover*(settings.hoverSplit-.5))-split)*damp;
     px+=((motion?pointerX:0)-px)*damp; py+=((motion?pointerY:0)-py)*damp;
     const cut=kind==='leadership'?progress:0;
-    const opening=Math.pow(Math.max(0,(cut-.34)/.66),1.5);
+    const opening=Math.max(0,(cut-settings.peelStart)/(1-settings.peelStart));
     for(let i=0;i<panels.length;i++) {
       const panel=panels[i]!;
+      // A single depth-writing sheet avoids layering artifacts on the reverse
+      // of the curl; photographic parallax layers remain for idle/Building.
+      panel.foreground.visible=kind!=='leadership';
       const active=i===0?Math.max(0,hover):Math.max(0,-hover);
       const fraction=i===0?split:1-split;
       const w=mobile?2*camera.aspect:2*camera.aspect*fraction;
@@ -86,13 +107,16 @@ export async function createEntranceScene(host: HTMLElement, images: [string,str
       const photoAspect=793/992; const panelAspect=w/h;
       for(const mesh of [panel.background,panel.foreground]) {
         mesh.scale.set(w,h,1);
-        mesh.position.set(cx+(i===0?-1:1)*opening*camera.aspect*1.5,cy,mesh===panel.foreground?.008:0);
-        mesh.rotation.y=(i===0?-1:1)*opening*.7;
-        mesh.position.z-=opening*.35;
+        // Outer edges stay in place; the vertex shader rolls the surface from
+        // the cut outwards. There is no panel translation or rigid door rotation.
+        mesh.position.set(cx,cy,mesh===panel.foreground?.008:0);
+        mesh.rotation.y=0;
+        mesh.frustumCulled=false;
         const u=mesh.material.uniforms;
         (u.uCover!.value as Vector2).set(Math.min(1,panelAspect/photoAspect),Math.min(1,photoAspect/panelAspect));
         (u.uPointer!.value as Vector2).set(px*settings.parallax,py*settings.parallax);
         (u.uGrid!.value as Vector2).set(Math.max(12,(mobile?width:width*fraction)/settings.glyphPixels),Math.max(12,(mobile?height/2:height)/settings.glyphPixels));
+        (u.uPanelSize!.value as Vector2).set(w,h);u.uStacked!.value=mobile?1:0;
         u.uHover!.value=motion?active:0;u.uTime!.value=time;
         u.uCut!.value=cut;u.uOpen!.value=opening;
         u.uConvert!.value=kind==='building'?Math.min(1,progress*2.3):0;
@@ -101,7 +125,10 @@ export async function createEntranceScene(host: HTMLElement, images: [string,str
     }
     seam.scale.set(mobile?width/height*1500:1,mobile?.0007:1,1);
     seam.position.x=mobile?0:2*camera.aspect*(split-.5);
-    seam.material.opacity=kind?(kind==='building'?0:(1-opening)*.75):.5+Math.abs(hover)*.3;
+    // The resting seam is a separate mesh, so hide it throughout navigation.
+    // Only the short-lived, surface-attached blade belongs in the cut effect.
+    seam.visible=!kind;
+    seam.material.opacity=.5+Math.abs(hover)*.3;
     renderer.render(scene,camera);
     return Math.abs(target-hover)>.002 || Math.abs(px-(motion?pointerX:0))>.002 || Math.abs(py-(motion?pointerY:0))>.002 || (motion && target<0) || !!kind;
   }

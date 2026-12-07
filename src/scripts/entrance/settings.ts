@@ -1,6 +1,7 @@
 /** Small, device-aware limits. Source photos are 793px wide; never invent detail. */
 export const entranceSettings = {
   leadershipDuration: 1120,
+  peelStart: 0.28,
   buildingDuration: 1400,
   navigationTimeout: 6500,
   hoverSplit: 0.58,

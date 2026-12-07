@@ -112,3 +112,31 @@ for(const path of ['leadership','building']) test(`delayed first painted frame s
   await expect(effect.locator('.entrance-static')).toBeHidden();
   await expect(page).toHaveURL(`/${path}/`);await expect(effect).toHaveCount(0);
 });
+
+test('Leadership peel leaves no scarlet seam through the revealed page',async({page})=>{
+  await page.setViewportSize({width:1440,height:900});await ready(page);
+  await page.clock.install();await page.clock.pauseAt(new Date(Date.now()+500));
+  await page.locator('[data-path=leadership]').evaluate(link=>(link as HTMLAnchorElement).click());
+  await page.waitForSelector('[data-phase="animating"]');
+  await page.clock.runFor(740);
+  const strip=await page.screenshot({clip:{x:717,y:0,width:7,height:900}});
+  const longestRedLine=await page.evaluate(async encoded=>{
+    const bytes=Uint8Array.from(atob(encoded),char=>char.charCodeAt(0));
+    const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+    const canvas=new OffscreenCanvas(image.width,image.height);
+    const context=canvas.getContext('2d')!;context.drawImage(image,0,0);
+    const {data,width,height}=context.getImageData(0,0,image.width,image.height);image.close();
+    let longest=0;
+    for(let x=0;x<width;x++) {
+      let run=0;
+      for(let y=0;y<height;y++) {
+        const index=(y*width+x)*4,r=data[index]!,g=data[index+1]!,b=data[index+2]!;
+        run=r>70&&g<r*.65&&b<r*.75?run+1:0;longest=Math.max(longest,run);
+      }
+    }
+    return longest;
+  },strip.toString('base64'));
+  expect(longestRedLine).toBeLessThan(24);
+  await page.clock.runFor(600);
+  await expect(page.locator('[data-entrance],canvas')).toHaveCount(0);
+});

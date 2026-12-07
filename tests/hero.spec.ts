@@ -11,10 +11,10 @@ for(const path of ['leadership','building']) test(`GPU ${path} selection, real d
   page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
   await ready(page);await page.locator(`[data-path=${path}]`).hover();
   await page.locator(`[data-path=${path}]`).click();
-  await expect(page).toHaveURL(`/${path}/`);
+  await expect(page).toHaveURL(path==='building'?'/builder/':`/${path}/`);
   await expect(page.locator('[data-entrance]')).toHaveCount(0);
   await expect(page.locator('canvas')).toHaveCount(0);
-  await expect(page.locator('main')).toBeFocused();
+  await expect(page.locator(path==='building'?'#builder-command':'main')).toBeFocused();
   await page.getByLabel('Appearance',{exact:true}).click();
   await page.getByRole('button',{name:'Light',exact:true}).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme','light');
@@ -22,13 +22,13 @@ for(const path of ['leadership','building']) test(`GPU ${path} selection, real d
   await expect(page.locator('[data-entrance]')).toHaveAttribute('data-ready','true');
   await expect(page.locator('canvas')).toHaveCount(1);
   await page.locator(`[data-path=${path}]`).focus();await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`/${path}/`);await expect(page.locator('canvas')).toHaveCount(0);
+  await expect(page).toHaveURL(path==='building'?'/builder/':`/${path}/`);await expect(page.locator('canvas')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
 test('mobile single tap selects, no hover prerequisite',async({page})=>{
   await page.setViewportSize({width:390,height:844});await ready(page);
-  await page.locator('[data-path=building]').click();await expect(page).toHaveURL('/building/');
+  await page.locator('[data-path=building]').click();await expect(page).toHaveURL('/builder/');
   await expect(page.locator('canvas')).toHaveCount(0);
 });
 
@@ -49,7 +49,7 @@ test('static entrance and real links survive JavaScript or WebGL failure',async(
   await staticPage.locator('[data-path=leadership]').click();await expect(staticPage).toHaveURL('/leadership/');await context.close();
   await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(this: HTMLCanvasElement,type: string,...args: unknown[]){if(type.startsWith('webgl'))return null;return Reflect.apply(original,this,[type,...args]);} as typeof original;});
   await page.goto('/');await expect(page.locator('[data-entrance]')).toHaveAttribute('data-fallback','true');
-  await page.locator('[data-path=building]').click();await expect(page).toHaveURL('/building/');
+  await page.locator('[data-path=building]').click();await expect(page).toHaveURL('/builder/');
 });
 
 for(const theme of ['dark','light']) test(`entrance semantics, bounded mobile/4K layout, ${theme}`,async({page})=>{
@@ -110,7 +110,7 @@ for(const path of ['leadership','building']) test(`delayed first painted frame s
   expect(Number(await effect.getAttribute('data-transition-progress'))).toBeLessThan(.2);
   await expect(effect.locator('.entrance-canvas')).toHaveCSS('opacity','1');
   await expect(effect.locator('.entrance-static')).toBeHidden();
-  await expect(page).toHaveURL(`/${path}/`);await expect(effect).toHaveCount(0);
+  await expect(page).toHaveURL(path==='building'?'/builder/':`/${path}/`);await expect(effect).toHaveCount(0);
 });
 
 test('Leadership peel leaves no scarlet seam through the revealed page',async({page})=>{

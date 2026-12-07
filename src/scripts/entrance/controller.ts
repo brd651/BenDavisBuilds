@@ -27,8 +27,11 @@ function initialize() {
   function finish() {
     const destination=document.querySelector<HTMLElement>('main');
     destroy();
+    const builder=document.querySelector<HTMLElement>('[data-builder]');
+    if(builder)builder.dataset.entranceRevealed='true';
+    document.dispatchEvent(new CustomEvent('entrance:revealed'));
     // Focus once the destination can paint after the overlay/context is removed.
-    requestAnimationFrame(()=>{if(destination?.isConnected)destination.focus({preventScroll:true});});
+    requestAnimationFrame(()=>{if(destination?.isConnected&&!document.querySelector('[data-builder]'))destination.focus({preventScroll:true});});
   }
   function fallback() { const destination=url; destroy(); if(destination) location.assign(destination); }
   function tick(now:number) {

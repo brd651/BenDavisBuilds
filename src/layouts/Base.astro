@@ -12,7 +12,7 @@ interface Props { noindex?: boolean; title: string; description?: string; homepa
 const { title, homepageHero = false, description = 'Built Signal development template. Clearly labeled sample content.' } = Astro.props;
 const path = Astro.url.pathname;
 const entrance = Astro.props.entrance === true;
-const entranceNavigation = ['/', '/leadership/', '/building/'].includes(path);
+const entranceNavigation = ['/', '/leadership/', '/building/', '/builder/'].includes(path);
 const noindex = Astro.props.noindex === true || import.meta.env.PUBLIC_NOINDEX === 'true' || !(await indexableUrls()).includes(path);
 const canonical = new URL(path, Astro.site);
 const socialImage = new URL(Astro.props.articleMetadata?.image || '/identity/og-default.png', Astro.site);

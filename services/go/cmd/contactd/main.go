@@ -6,10 +6,12 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 
 	"github.com/brd651/BenDavisBuilds/services/go/internal/contact"
 	"github.com/brd651/BenDavisBuilds/services/go/internal/platform"
+	"github.com/brd651/BenDavisBuilds/services/go/internal/visitor"
 )
 
 func main() {
@@ -57,7 +59,16 @@ func main() {
 		os.Exit(1)
 	}
 	defer h.Close()
-	if err := platform.Serve(platform.Env("BDB_CONTACT_ADDR", "127.0.0.1:8092"), h); err != nil {
+	v, err := visitor.FromEnv(os.Getenv)
+	if err != nil {
+		slog.Warn("visitor_context_disabled_invalid_config")
+		v, _ = visitor.New(visitor.Config{})
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/api/visitor-context", v)
+	mux.Handle("/api/visitor-context.json", v)
+	mux.Handle("/", h)
+	if err := platform.Serve(platform.Env("BDB_CONTACT_ADDR", "127.0.0.1:8092"), mux); err != nil {
 		slog.Error("contact_server_failed")
 		os.Exit(1)
 	}

@@ -55,6 +55,20 @@
         request_body {
             max_size 16KB
         }
+        @visitor path /api/visitor-context /api/visitor-context.json
+        handle @visitor {
+            header Cache-Control "no-store"
+            header CDN-Cache-Control "no-store"
+            header Cloudflare-CDN-Cache-Control "no-store"
+            reverse_proxy 127.0.0.1:8092 {
+                # Do not reuse Contact's X-Real-IP contract for visitor detection.
+                header_up -X-Real-IP
+                transport http {
+                    dial_timeout 1s
+                    response_header_timeout 1s
+                }
+            }
+        }
         @contact path /api/contact /api/contact/challenge
         handle @contact {
             reverse_proxy 127.0.0.1:8092 {

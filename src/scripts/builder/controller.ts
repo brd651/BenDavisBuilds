@@ -1,3 +1,4 @@
+import {builderCopy} from '../../lib/builder/content';
 import {commandRegistry,parseCommand} from '../../lib/builder/commands';
 import {createFileSystem,normalizePath,type PublishedRecord} from '../../lib/builder/filesystem';
 import {createLabsProvider,safeText} from '../../lib/builder/labs';
@@ -9,7 +10,7 @@ type Term={kind:'terminal';id:number;element:HTMLElement;output:HTMLElement;inpu
 type Browser={kind:'browser';id:number;element:HTMLElement;browser:PageBrowser};
 type Pane=Term|Browser;
 type WindowState={id:number;name:string;host:HTMLElement;layout:Layout;active:number;zoom?:number};
-type Config={entries:PublishedRecord[];ascii:string;labs:{baseUrl:string;feedUrl:string};routes:string[]};
+type Config={entries:PublishedRecord[];ascii:string;labs:{baseUrl:string;feedUrl:string};routes:string[];writingRoute:string};
 let lifecycle:AbortController|undefined,activeRoot:HTMLElement|null=null;
 function initialize(){
   const candidate=document.querySelector<HTMLElement>('[data-builder]');
@@ -48,11 +49,11 @@ function initialize(){
     const art=document.createElement('pre');art.className='avatar-ascii';art.textContent=config.ascii;art.setAttribute('aria-hidden','true');
     const accessible=document.createElement('span');accessible.className='sr-only';accessible.textContent='Character portrait derived from Ben Davis’s GitHub avatar.';
     const copy=document.createElement('div');copy.className='profile-copy';
-    const name=document.createElement('strong');name.textContent='Ben Davis';copy.append(name,document.createTextNode('\nI lead teams. I still build.\n'));
+    const name=document.createElement('strong');name.textContent=builderCopy.name;copy.append(name,document.createTextNode('\n'+builderCopy.tagline+'\n'));
     const line=document.createElement('span');line.className='profile-rule';line.textContent='────────────────────────────────';copy.append(line,document.createTextNode('\n'));
-    for(const [key,value]of [['Focus','Technical leadership'],['Build','Solutions & systems'],['Explore','Cybersecurity / AI security']]){const label=document.createElement('span');label.className='profile-key';label.textContent=key.padEnd(9);copy.append(label,document.createTextNode(value+'\n'));}
-    copy.append(document.createTextNode('\nDevelop people. Strengthen teams.\nDesign solutions. Build and test.\nShare what I learn.\n\n'));
-    const about=document.createElement('a');about.href='/about/';about.textContent='about';about.target='_blank';about.rel='noopener';const github=document.createElement('a');github.href='https://github.com/brd651';github.textContent='github';github.target='_blank';github.rel='noopener';copy.append(about,document.createTextNode('  /  '),github,document.createTextNode('\n\nType ? for the main commands.'));
+    for(const [key,value]of builderCopy.profile){const row=document.createElement('div');row.className='profile-field';const label=document.createElement('span');label.className='profile-key';label.textContent=key;const text=document.createElement('span');text.textContent=value;row.append(label,text);copy.append(row);}
+    copy.append(document.createTextNode('\n'));
+    const about=document.createElement('a');about.href='/about/';about.textContent='about';about.target='_blank';about.rel='noopener';const github=document.createElement('a');github.href='https://github.com/brd651';github.textContent='github';github.target='_blank';github.rel='noopener';copy.append(about,document.createTextNode('  /  '),github,document.createTextNode('\n\n'+builderCopy.promptHint));
     block.append(art,accessible,copy);append(term,block);
   }
   function prompt(term:Term){term.label.replaceChildren();const name=document.createElement('span');name.className='prompt-name';name.textContent='visitor@bendavis';const path=document.createElement('span');path.className='prompt-path';path.textContent=term.cwd==='/'?'~':'~'+term.cwd;term.label.append(name,document.createTextNode(':'),path,document.createTextNode('$'));}
@@ -123,7 +124,7 @@ function initialize(){
     const echo=document.createElement('pre');echo.className='command-echo';echo.textContent=`visitor@bendavis:${term.cwd==='/'?'~':'~'+term.cwd}$ ${raw}`;append(term,echo);void run(term,raw);
   }
   async function labs(term:Term,args:string[]){
-    link(term,'Open Labs ↗',config.labs.baseUrl);
+    print(term,builderCopy.labs);link(term,'Open Labs ↗',config.labs.baseUrl);
     if(args[0]==='open'&&!args[1])return;
     if(!config.labs.feedUrl){print(term,'No published Labs data feed is configured.');return;}
     const abort=new AbortController();const cancel=()=>abort.abort();term.stop=cancel;
@@ -135,14 +136,17 @@ function initialize(){
     try {switch(name){
       case '?':case 'help':case 'commands':if(arg&&arg!=='--all'){const item=commandRegistry.find(c=>c.name===arg);print(term,item?`${item.usage}\n${item.description}`:`help: unknown command: ${arg}`);}else mainHelp(term,arg==='--all');break;
       case 'man':{const item=commandRegistry.find(c=>c.name===arg);print(term,item?`${item.usage}\n\n${item.description}${item.group==='pane/window'?'\nCtrl+B then %, ", arrows, c, n/p, z. Pane controls are also in the status line.':''}`:'usage: man <command>');break;}
-      case 'about':case 'neofetch':profile(term);break;
-      case 'projects':case 'writing':case 'contact':await openBrowser(term,`/${name}/`);break;
+      case 'about':print(term,builderCopy.about);break;
+      case 'neofetch':profile(term);break;
+      case 'projects':print(term,builderCopy.projects);await openBrowser(term,'/projects/');break;
+      case 'writing':print(term,builderCopy.writing);await openBrowser(term,config.writingRoute);break;
+      case 'contact':print(term,builderCopy.contact);await openBrowser(term,'/contact/');break;
       case 'browser':await openBrowser(term,arg);break;
       case 'open':{if(['projects','writing','contact'].includes(arg)){await openBrowser(term,`/${arg}/`);break;}const matches=config.entries.filter(e=>e.slug===arg||e.slug.split('/').slice(1).join('/')===arg);const chosen=config.entries.find(e=>e.slug===arg)??matches.find(e=>e.kind==='Projects')??(matches.length===1?matches[0]:undefined);if(chosen)await openBrowser(term,chosen.url);else print(term,'open: use a known collection/slug (ls ~/projects/ or ls ~/writing/)');break;}
       case 'labs':case 'lab':await labs(term,args);break;
       case 'page':{const pane=paneIds(currentWindow().layout).map(id=>panes.get(id)).find((p):p is Browser=>p?.kind==='browser');location.assign(pane?.browser.url??'/builder/page/');break;}
       case 'home':location.assign('/');break;
-      case 'whoami':print(term,'visitor');break;
+      case 'whoami':print(term,builderCopy.whoami);break;
       case 'uname':print(term,'Built Signal / browser-memory environment');break;
       case 'pwd':print(term,term.cwd==='/'?'~':'~'+term.cwd);break;
       case 'ls':{const path=normalizePath(arg||'.',term.cwd);if(fs.directories.has(path))print(term,fs.children(path).join('  '));else if(fs.files.has(path))print(term,path.split('/').at(-1)!);else print(term,`ls: ${arg}: no such path`);break;}

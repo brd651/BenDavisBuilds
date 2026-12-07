@@ -1,18 +1,19 @@
+import {builderCopy} from './content.ts';
 export type CommandGroup = 'primary'|'utility'|'pane/window'|'playful';
 export const commandRegistry: {name:string;group:CommandGroup;description:string;usage:string}[] = [
-  {name:'about',group:'primary',description:'Who I am and what I work on',usage:'about'},
-  {name:'projects',group:'primary',description:'Browse projects',usage:'projects'},
-  {name:'writing',group:'primary',description:'Read writing and field notes',usage:'writing'},
-  {name:'labs',group:'primary',description:'Labs overview and published data',usage:'labs [open | projects | open <slug>]'},
-  {name:'contact',group:'primary',description:'Get in touch',usage:'contact'},
-  {name:'page',group:'primary',description:'Open the active document as a page',usage:'page'},
-  {name:'home',group:'primary',description:'Return to the entrance',usage:'home'},
+  {name:'about',group:'primary',description:builderCopy.commands.about,usage:'about'},
+  {name:'projects',group:'primary',description:builderCopy.commands.projects,usage:'projects'},
+  {name:'writing',group:'primary',description:builderCopy.commands.writing,usage:'writing'},
+  {name:'labs',group:'primary',description:builderCopy.commands.labs,usage:'labs [open | projects | open <slug>]'},
+  {name:'contact',group:'primary',description:builderCopy.commands.contact,usage:'contact'},
+  {name:'page',group:'primary',description:builderCopy.commands.page,usage:'page'},
+  {name:'home',group:'primary',description:builderCopy.commands.home,usage:'home'},
   ...[
     ['help','Main commands, or the expanded catalog','help [--all | command]'],
     ['commands','Discover commands by group','commands --all'],
     ['man','Read one command’s instructions','man <command>'],
     ['neofetch','Show the avatar and profile','neofetch'],
-    ['whoami','Show the visitor identity','whoami'],
+    ['whoami','Show my technical background','whoami'],
     ['ls','List the local content directory','ls [path]'],
     ['cd','Change the local content directory','cd [path]'],
     ['pwd','Print the local content directory','pwd'],

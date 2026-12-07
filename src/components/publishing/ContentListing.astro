@@ -1,4 +1,5 @@
 ---
+import {builderCopy} from '../../lib/builder/content';
 import Base from '../../layouts/Base.astro';
 import ArticleCard from './ArticleCard.astro';
 import Pagination from './Pagination.astro';
@@ -9,7 +10,7 @@ const { collection = 'writing', page = 1 } = Astro.props;
 const entries = Astro.props.entries ?? await publishedEntries(collection);
 const base = Astro.props.base ?? collectionBases[collection];
 const title = Astro.props.title ?? collectionNames[collection];
-const intro = Astro.props.intro ?? ({ writing: 'Notes on people, systems, and useful work. Demonstration entries show the publishing format.', archive: 'Earlier writing, with its original context. Sample entries are demonstrations, not genuine historical posts.', projects: 'Questions, approaches, and lessons from projects. Demonstrations are labeled; no delivered result is implied.' })[collection];
+const intro = Astro.props.intro ?? ({ writing: 'Notes on people, systems, and useful work. Demonstration entries show the publishing format.', archive: 'Earlier writing, with its original context. Sample entries are demonstrations, not genuine historical posts.', projects: builderCopy.projects })[collection];
 const all = await publishedEntries();
 ---
 <Base title={`${title}${page > 1 ? ` / Page ${page}` : ''}`} description={intro} sampleContent={entries.length > 0 && entries.every(entry => entry.data.sample)} socialMetadata>

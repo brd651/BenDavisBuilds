@@ -9,7 +9,7 @@ test('immersive profile, concise menu, local commands and cancellation',async({p
  await run(page,'?');await expect(page.locator('.help-list button')).toHaveText(['about','projects','writing','labs','contact','page','home']);
  await run(page,'cd projects');await run(page,'pwd');await expect(page.locator('.pane-output')).toContainText('~/projects');
  await run(page,'ls');await expect(page.locator('.pane-output')).toContainText('sample.md');await run(page,'cat sample.md');await expect(page.locator('.pane-output')).toContainText('demonstration content');
- await run(page,'cd ..');await run(page,'cat about.txt');await expect(page.locator('.pane-output')).toContainText('Technical leadership');
+ await run(page,'cd ..');await run(page,'cat about.txt');await expect(page.locator('.pane-output')).toContainText('My background is in networking');
  await run(page,'ping example.invalid');await expect(page.locator('.pane-output')).toContainText('No packets sent');
  await run(page,'matrix');await command(page).press('Control+c');await expect(page.locator('.pane-output')).toContainText('^C');await expect(command(page)).toBeFocused();
  await run(page,'labs');await expect(page.locator('.pane-output')).toContainText('No published Labs data feed');

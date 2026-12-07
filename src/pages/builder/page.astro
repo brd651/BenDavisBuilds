@@ -1,0 +1,8 @@
+---
+import Base from '../../layouts/Base.astro';
+import {publishedEntries,articleUrl,collectionNames} from '../../lib/publishing';
+import {labsConfig} from '../../lib/builder/config';
+const entries=await publishedEntries();
+---
+<Base title="Building" description="Projects, writing, and hands-on engineering from Ben Davis Builds."><article class="plain-builder"><p class="eyebrow">Systems / Security / Exploration</p><h1>Design solutions.<br/>Build and test.</h1><p>Share what I learn.</p><nav aria-label="Building destinations"><a href="/builder/">Open terminal</a><a href="/projects/">Projects</a><a href="/writing/">Writing</a><a href="/contact/">Contact</a><a href={labsConfig.baseUrl} target="_blank" rel="noopener noreferrer">Open Labs ↗</a></nav><section aria-labelledby="published-heading"><h2 id="published-heading">Work and field notes</h2>{entries.map(entry=><article><p class="eyebrow">{collectionNames[entry.collection]}{entry.data.sample?' / Demonstration content':''}</p><h3><a href={articleUrl(entry)}>{entry.data.title}</a></h3><p>{entry.data.description}</p></article>)}</section></article></Base>
+<style>.plain-builder{max-width:900px;margin:auto;padding:3rem 0}.plain-builder h1{font-size:clamp(2.5rem,6vw,4.5rem)}nav{display:flex;gap:1rem 2rem;flex-wrap:wrap;margin-block:2rem}section{margin-top:4rem}section article{padding-block:1.5rem;border-top:1px solid var(--bs-line)}</style>

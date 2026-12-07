@@ -15,8 +15,8 @@ for(const path of ['leadership','building']) test(`GPU ${path} selection, real d
   await expect(page.locator('[data-entrance]')).toHaveCount(0);
   await expect(page.locator('canvas')).toHaveCount(0);
   await expect(page.locator(path==='building'?'#builder-command':'main')).toBeFocused();
-  await page.getByLabel('Appearance',{exact:true}).click();
-  await page.getByRole('button',{name:'Light',exact:true}).click();
+  if(path==='building'){await page.locator('#builder-command').fill('theme light');await page.locator('#builder-command').press('Enter');}
+  else {await page.getByLabel('Appearance',{exact:true}).click();await page.getByRole('button',{name:'Light',exact:true}).click();}
   await expect(page.locator('html')).toHaveAttribute('data-theme','light');
   await page.goBack();
   await expect(page.locator('[data-entrance]')).toHaveAttribute('data-ready','true');

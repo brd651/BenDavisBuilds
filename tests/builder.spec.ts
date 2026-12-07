@@ -1,29 +1,50 @@
-import {test,expect} from '@playwright/test';
+import {test,expect,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-test('terminal commands, history, document and page view',async({page})=>{
-  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto('/builder/');const input=page.getByRole('textbox',{name:'Command'});
-  await expect(input).toBeVisible();await input.fill('writing');await input.press('Enter');
-  const entry=page.locator('.output-link').filter({hasText:'open writing/'}).first();await entry.click();
-  await expect(page.getByRole('dialog')).toBeVisible();await expect(page.locator('[data-document-content] p').first()).toBeVisible();
-  await expect(page.getByRole('link',{name:'Open as page'})).toHaveAttribute('href',/\/writing\//);
-  await page.getByRole('button',{name:'Close document'}).click();await expect(input).toBeFocused();
-  await input.fill('labs projects');await input.press('Enter');await expect(page.locator('[data-output]')).toContainText('feed is not configured');
-  await input.press('ArrowUp');await expect(input).toHaveValue('labs projects');
-  await input.fill('cont');await input.press('Tab');await expect(input).toHaveValue('contact ');
-  await input.fill('nonsense');await input.press('Enter');await expect(page.locator('[data-output]')).toContainText('Unknown command');
-  await page.getByRole('link',{name:'View as page'}).click();await expect(page.locator('[data-page-content]')).toBeVisible();
-  await page.reload();await expect(page.locator('.terminal')).toBeHidden();await expect(page.getByRole('link',{name:'Open terminal'})).toBeVisible();
-  await page.getByRole('link',{name:'Open terminal'}).click();await expect(input).toBeVisible();
-  expect(errors).toEqual([]);
+const command=(page:Page)=>page.locator('.workspace-window:not([hidden]) .terminal-pane.active .command-input');
+async function run(page:Page,value:string){const input=command(page);await input.fill(value);await input.press('Enter');}
+test('immersive profile, concise menu, local commands and cancellation',async({page})=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/builder/');
+ await expect(page.locator('.site-header')).toHaveCount(0);await expect(page.getByRole('button',{name:'Run',exact:true})).toHaveCount(0);
+ await expect(page.locator('.avatar-ascii')).toBeVisible();expect(await page.locator('.avatar-ascii').innerText()).toContain('#');
+ await run(page,'?');await expect(page.locator('.help-list button')).toHaveText(['about','projects','writing','labs','contact','page','home']);
+ await run(page,'cd projects');await run(page,'pwd');await expect(page.locator('.pane-output')).toContainText('~/projects');
+ await run(page,'ls');await expect(page.locator('.pane-output')).toContainText('sample.md');await run(page,'cat sample.md');await expect(page.locator('.pane-output')).toContainText('demonstration content');
+ await run(page,'cd ..');await run(page,'cat about.txt');await expect(page.locator('.pane-output')).toContainText('Technical leadership');
+ await run(page,'ping example.invalid');await expect(page.locator('.pane-output')).toContainText('No packets sent');
+ await run(page,'matrix');await command(page).press('Control+c');await expect(page.locator('.pane-output')).toContainText('^C');await expect(command(page)).toBeFocused();
+ await run(page,'labs');await expect(page.locator('.pane-output')).toContainText('No published Labs data feed');
+ await command(page).press('ArrowUp');await expect(command(page)).toHaveValue('labs');await command(page).fill('cow');await command(page).press('Tab');await expect(command(page)).toHaveValue('cowsay ');
+ await command(page).fill('copy this command');await command(page).selectText();await command(page).press('Control+c');await expect(command(page)).toHaveValue('copy this command');
+ await run(page,'nonsense');await expect(page.locator('.pane-output')).toContainText('command not found. Type ?');expect(errors).toEqual([]);
 });
-for(const theme of ['dark','light'])for(const width of [390,768,1440,3840])test(`${theme} ${width} accessible workspace`,async({page})=>{
-  await page.setViewportSize({width,height:width===3840?2160:900});await page.addInitScript(t=>localStorage.setItem('built-signal-theme',t),theme);
-  await page.goto('/builder/');await expect(page.locator('.terminal')).toBeVisible();
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  const result=await new AxeBuilder({page}).analyze();expect(result.violations).toEqual([]);
+test('splits, focus, windows, resizing and zoom preserve state',async({page})=>{
+ await page.goto('/builder/');await run(page,'echo first-pane');await run(page,'cd projects');await command(page).fill('draft kept');
+ await command(page).press('Control+b');await command(page).press('%');await expect(page.locator('.terminal-pane')).toHaveCount(2);
+ await run(page,'echo second-pane');await run(page,'focus 1');await expect(command(page)).toHaveValue('draft kept');
+ const separator=page.getByRole('separator');await separator.focus();await separator.press('ArrowRight');await expect(separator).toHaveAttribute('aria-valuenow','55');
+ const box=await separator.boundingBox();await page.mouse.move(box!.x+3,box!.y+40);await page.mouse.down();await page.mouse.move(box!.x+90,box!.y+40);await page.mouse.up();expect(Number(await separator.getAttribute('aria-valuenow'))).toBeGreaterThan(55);
+ await command(page).fill('');await run(page,'zoom');await expect(page.locator('.workspace')).toHaveClass(/zoomed/);await run(page,'zoom');await expect(page.locator('.workspace')).not.toHaveClass(/zoomed/);
+ await run(page,'window new');await expect(page.locator('.workspace-window:not([hidden]) .terminal-pane')).toHaveCount(1);await run(page,'echo new-window');await run(page,'window previous');await expect(page.locator('.workspace-window:not([hidden]) .terminal-pane.active .pane-output')).toContainText('first-pane');await run(page,'pwd');await expect(page.locator('.workspace-window:not([hidden]) .terminal-pane.active .pane-output')).toContainText('~/projects');
+ await run(page,'focus 2');await expect(page.locator('.workspace-window:not([hidden]) .terminal-pane.active .pane-output')).toContainText('second-pane');
 });
-test('no JavaScript retains published content and Labs link',async({browser})=>{
-  const context=await browser.newContext({javaScriptEnabled:false});const page=await context.newPage();await page.goto('/builder/');
-  await expect(page.locator('[data-page-content]')).toBeVisible();await expect(page.getByRole('link',{name:'Open Labs'}).first()).toHaveAttribute('href','https://labs.bendavisbuilds.com/');await context.close();
+test('real page browser, links, back, canonical page, reuse and close',async({page})=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/builder/');await run(page,'echo preserved');await run(page,'projects');
+ const browser=page.locator('.browser-pane');await expect(browser).toBeVisible();await expect(browser.locator('.browser-document').getByRole('heading',{name:'Projects',exact:true})).toBeVisible();await expect(page).toHaveURL('/builder/');
+ await browser.getByRole('link',{name:'An experiment in making things clear'}).click();await expect(browser.locator('.browser-location')).toHaveText('/projects/sample/');await expect(browser.locator('.browser-document').getByRole('heading',{name:'An experiment in making things clear'})).toBeVisible();
+ await browser.getByRole('button',{name:'Browser Back',exact:true}).click();await expect(browser.locator('.browser-location')).toHaveText('/projects/');await expect(browser.getByRole('button',{name:'Browser Back',exact:true})).toBeDisabled();
+ await expect(browser.getByRole('link',{name:'Open as page'})).toHaveAttribute('href','/projects/');
+ await page.locator('.workspace-window:not([hidden]) .terminal-pane .command-input').focus();await run(page,'window new');await run(page,'window previous');await expect(browser.locator('.browser-location')).toHaveText('/projects/');
+ await page.locator('.workspace-window:not([hidden]) .terminal-pane .command-input').focus();
+ await page.locator('.workspace-window:not([hidden]) .terminal-pane .command-input').focus();await run(page,'projects');await expect(page.locator('.browser-pane')).toHaveCount(1);
+ await browser.getByRole('button',{name:'Close browser pane'}).click();await expect(page.locator('.browser-pane')).toHaveCount(0);await expect(page.locator('.workspace-window:not([hidden]) .pane-output')).toContainText('preserved');await expect(command(page)).toBeFocused();expect(errors).toEqual([]);
+});
+for(const theme of ['dark','light'])for(const width of [390,768,1440,3840])test(`${theme} ${width}: terminal layout and accessibility`,async({page})=>{
+ await page.setViewportSize({width,height:width===3840?2160:900});await page.addInitScript(t=>localStorage.setItem('built-signal-theme',t),theme);await page.goto('/builder/');await expect(command(page)).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+});
+test('ordinary view, compatibility query, reduced motion and no-JS fallback',async({page,browser})=>{
+ await page.goto('/builder/page/');await expect(page.locator('.site-header')).toBeVisible();await expect(page.locator('.command-input')).toHaveCount(0);
+ await page.goto('/builder/?view=page');await expect(page).toHaveURL('/builder/page/');
+ await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/builder/');await run(page,'matrix');await expect(page.locator('.pane-output')).toContainText('BUILD / LEARN / REPEAT');
+ const context=await browser.newContext({javaScriptEnabled:false});const staticPage=await context.newPage();await staticPage.goto('/builder/');await expect(staticPage.getByRole('link',{name:'View as page'})).toBeVisible();await staticPage.getByRole('link',{name:'View as page'}).click();await expect(staticPage.locator('.site-header')).toBeVisible();await context.close();
 });

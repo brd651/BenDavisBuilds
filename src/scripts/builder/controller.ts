@@ -10,7 +10,7 @@ type Term={kind:'terminal';id:number;element:HTMLElement;output:HTMLElement;inpu
 type Browser={kind:'browser';id:number;element:HTMLElement;browser:PageBrowser};
 type Pane=Term|Browser;
 type WindowState={id:number;name:string;host:HTMLElement;layout:Layout;active:number;zoom?:number};
-type Config={entries:PublishedRecord[];ascii:string;labs:{baseUrl:string;feedUrl:string};routes:string[];writingRoute:string};
+type Config={entries:PublishedRecord[];ascii:string;asciiTones?:string[];labs:{baseUrl:string;feedUrl:string};routes:string[];writingRoute:string};
 let lifecycle:AbortController|undefined,activeRoot:HTMLElement|null=null;
 function initialize(){
   const candidate=document.querySelector<HTMLElement>('[data-builder]');
@@ -46,7 +46,15 @@ function initialize(){
   function link(term:Term,label:string,url:string){const pre=document.createElement('pre'),a=document.createElement('a');a.textContent=safeText(label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';pre.append(a);append(term,pre);}
   function profile(term:Term){
     const block=document.createElement('div');block.className='profile-block';
-    const art=document.createElement('pre');art.className='avatar-ascii';art.textContent=config.ascii;art.setAttribute('aria-hidden','true');
+    const art=document.createElement('pre');art.className='avatar-ascii';art.setAttribute('aria-hidden','true');
+    // Coalesce equal-tone runs; the portrait stays selectable ASCII text.
+    const rows=config.ascii.replace(/\n$/, '').split('\n');
+    for(const [y,row]of rows.entries()){
+      const shades=config.asciiTones?.[y];
+      if(!shades||shades.length!==row.length){art.append(document.createTextNode(row+'\n'));continue;}
+      for(let start=0;start<row.length;){let end=start+1;while(end<row.length&&shades[end]===shades[start])end++;const run=document.createElement('span');run.textContent=row.slice(start,end);const tone=shades[start]!;if(/^[0-9ab]$/.test(tone))run.dataset.tone=tone;art.append(run);start=end;}
+      art.append(document.createTextNode('\n'));
+    }
     const accessible=document.createElement('span');accessible.className='sr-only';accessible.textContent='Character portrait derived from Ben Davis’s GitHub avatar.';
     const copy=document.createElement('div');copy.className='profile-copy';
     const name=document.createElement('strong');name.textContent=builderCopy.name;copy.append(name,document.createTextNode('\n'+builderCopy.tagline+'\n'));

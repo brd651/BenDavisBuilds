@@ -1,0 +1,35 @@
+# Installed INSIDE the dedicated rootless engine's network/user namespace by
+# trusted operator tooling, not on the host firewall and not in applications.
+table inet bdb_terminal {
+  chain input {
+    type filter hook input priority -20; policy drop;
+    ct state established,related accept
+    iifname "lo" accept
+    # Published upstream is loopback-only in the host namespace. RootlessKit's
+    # listener hands it into this namespace; actual topology must pass diagnostics.
+    iifname != "br-bdb" tcp dport 18093 accept
+  }
+  chain forward {
+    type filter hook forward priority -20; policy drop;
+    ct state established,related accept
+    ip saddr 172.30.253.2 ip daddr 172.30.253.3 tcp dport 2222 ct state new accept
+  }
+  chain output {
+    type filter hook output priority -20; policy drop;
+    ct state established,related accept
+    oifname "lo" accept
+    ip daddr 172.30.253.2 tcp dport 8080 ct state new accept
+    # No resolver forwarding, IPv6, metadata or internet connect path.
+  }
+}
+# Bridge traffic must be filtered even when br_netfilter inet forwarding is off.
+# Requires the host's nf_conntrack_bridge support, checked before admission.
+table bridge bdb_terminal_l2 {
+  chain forward {
+    type filter hook forward priority -300; policy drop;
+    ether type arp accept
+    ct state established,related accept
+    ether type ip ip saddr 172.30.253.2 ip daddr 172.30.253.3 tcp dport 2222 ct state new accept
+    counter drop
+  }
+}

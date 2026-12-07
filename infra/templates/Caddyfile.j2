@@ -55,6 +55,9 @@
         request_body {
             max_size 16KB
         }
+{% if terminal_backend_enabled | default(false) %}
+{% include 'terminal.caddy.j2' %}
+{% endif %}
         @visitor path /api/visitor-context /api/visitor-context.json
         handle @visitor {
             header Cache-Control "no-store"

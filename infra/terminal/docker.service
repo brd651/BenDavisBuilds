@@ -1,0 +1,18 @@
+[Unit]
+Description=Dedicated rootless Builder Docker engine
+[Service]
+LimitCORE=0
+Type=notify
+Environment=PATH=/opt/bdb-terminal/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=DOCKERD_ROOTLESS_ROOTLESSKIT_NET=slirp4netns
+Environment=DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=builtin
+Environment=DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS=--disable-host-loopback
+ExecStart=/opt/bdb-terminal/bin/dockerd-rootless.sh --config-file=/var/lib/bdb-terminal/.config/docker/daemon.json
+Restart=no
+Delegate=yes
+TasksMax=256
+TimeoutStartSec=45
+StandardOutput=null
+StandardError=null
+[Install]
+WantedBy=default.target

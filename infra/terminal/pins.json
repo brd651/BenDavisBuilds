@@ -1,0 +1,30 @@
+{
+  "cowrie": {
+    "version": "3.1.11",
+    "commit": "2eccd7e2292f72694f383353d0bbb35d82aecc11",
+    "url": "https://codeload.github.com/cowrie/cowrie/tar.gz/2eccd7e2292f72694f383353d0bbb35d82aecc11",
+    "sha256": "11561a2fce7641169edcdf83c23b71494f846b7d50f49856ed4dc925072c7e22"
+  },
+  "python": {
+    "image": "python:3.14.4-slim-trixie@sha256:2409290aa375de35f6492db84c700067d5c4c2aacfaf770c155d7528fb68bcf1"
+  },
+  "docker": {
+    "version": "29.10.1",
+    "url": "https://download.docker.com/linux/static/stable/x86_64/docker-29.10.1.tgz",
+    "sha256": "061642059fa7f2ed9b2f04a327a951cff4249585cf04b2661c2a6539197c9962"
+  },
+  "rootless_extras": {
+    "url": "https://download.docker.com/linux/static/stable/x86_64/docker-rootless-extras-29.10.1.tgz",
+    "sha256": "11eb5fa9a88e5971e71713aa277dbd916b7d368c6625844cacffa1c42b8df60c"
+  },
+  "gvisor": {
+    "version": "release-20261130.0",
+    "url": "https://github.com/gvisor/gvisor/releases/download/release-20261130.0/gvisor-x86_64.tar.bz2",
+    "sha256": "8a03eb66fc443b291538a7c296e71968c617856eaf647838d35b5d1bf7372db5"
+  },
+  "application_images": {
+    "cowrie": null,
+    "gateway": null,
+    "note": "Must record built immutable image IDs/digests after a successful offline build; not yet built."
+  }
+}

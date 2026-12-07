@@ -1,0 +1,174 @@
+---
+# Prepare only. Actual inventories/artifacts/activation evidence stay private.
+- name: Prepare the dedicated rootless portfolio terminal without enabling public admission
+  hosts: website
+  become: true
+  vars:
+    terminal_account: bdb-terminal
+    terminal_home: /var/lib/bdb-terminal
+    terminal_artifacts: ''
+    terminal_start_engine: false
+  pre_tasks:
+    - name: Require installed Ubuntu and a private reviewed artifact directory
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.architecture == 'x86_64'
+          - terminal_account == 'bdb-terminal'
+          - terminal_home == '/var/lib/bdb-terminal'
+          - terminal_artifacts | length > 0
+          - terminal_artifacts is match('^/')
+    - name: Verify private controller runtime artifact manifest
+      ansible.builtin.command:
+        argv: [python3, '{{ playbook_dir }}/../scripts/terminal/check-artifacts.py', '{{ terminal_artifacts }}']
+      delegate_to: localhost
+      become: false
+      changed_when: false
+    - name: Require cgroup v2 with CPU memory and pids controllers
+      ansible.builtin.command: cat /sys/fs/cgroup/cgroup.controllers
+      register: terminal_controllers
+      changed_when: false
+    - name: Require effective controller support
+      ansible.builtin.assert:
+        that:
+          - "'cpu' in terminal_controllers.stdout.split()"
+          - "'memory' in terminal_controllers.stdout.split()"
+          - "'pids' in terminal_controllers.stdout.split()"
+  tasks:
+    - name: Inspect any existing runtime identity without changing it
+      ansible.builtin.getent:
+        database: passwd
+        key: '{{ terminal_account }}'
+        fail_key: false
+    - name: Inspect dedicated install marker and runtime home without following symlinks
+      ansible.builtin.stat:
+        path: '{{ item }}'
+        follow: false
+      loop: [/opt/bdb-terminal/owned-install-v1, /var/lib/bdb-terminal, /opt/bdb-terminal]
+      register: terminal_existing
+    - name: Refuse to repurpose an unrelated account directory or symlink
+      ansible.builtin.assert:
+        that:
+          - not (terminal_existing.results[1].stat.islnk | default(false))
+          - not (terminal_existing.results[2].stat.islnk | default(false))
+          - not (ansible_facts.getent_passwd[terminal_account] | default(none)) or terminal_existing.results[0].stat.exists
+          - not (terminal_existing.results[1].stat.exists | default(false)) or terminal_existing.results[0].stat.exists
+        fail_msg: A pre-existing unowned runtime identity/home needs operator review; no unrelated account is modified.
+    - name: Install only rootless namespace and network prerequisites
+      ansible.builtin.apt:
+        name: [uidmap, slirp4netns, dbus-user-session, nftables, iptables]
+        state: present
+        update_cache: true
+    - name: Create isolated runtime identity without sudo site groups or login access
+      ansible.builtin.user:
+        name: '{{ terminal_account }}'
+        home: '{{ terminal_home }}'
+        shell: /usr/sbin/nologin
+        password_lock: true
+        groups: ''
+        append: false
+        create_home: true
+      register: terminal_user
+    - name: Restrict runtime home
+      ansible.builtin.file:
+        path: '{{ terminal_home }}'
+        mode: '0700'
+        owner: '{{ terminal_account }}'
+        group: '{{ terminal_account }}'
+        state: directory
+    - name: Verify subordinate UID and GID mappings exist without modifying unrelated ranges
+      ansible.builtin.command: /usr/bin/getsubids {{ terminal_account }}
+      changed_when: false
+    - name: Verify subordinate GID mappings
+      ansible.builtin.command: /usr/bin/getsubids -g {{ terminal_account }}
+      changed_when: false
+    - name: Create root-controlled runtime tool directory
+      ansible.builtin.file:
+        path: /opt/bdb-terminal/bin
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+    - name: Transfer verified pinned runtime artifacts and compiled operator helpers
+      ansible.builtin.copy:
+        src: '{{ terminal_artifacts }}/bin/'
+        dest: /opt/bdb-terminal/bin/
+        owner: root
+        group: root
+        mode: preserve
+    - name: Mark this dedicated installation for safe subsequent reconciliation
+      ansible.builtin.copy:
+        content: "restricted-terminal-v1\n"
+        dest: /opt/bdb-terminal/owned-install-v1
+        owner: root
+        group: root
+        mode: '0644'
+    - name: Create dedicated configuration and systemd user directories
+      ansible.builtin.file:
+        path: '{{ terminal_home }}/{{ item }}'
+        state: directory
+        owner: '{{ terminal_account }}'
+        group: '{{ terminal_account }}'
+        mode: '0700'
+      loop: [.config/docker, .config/systemd/user]
+    - name: Install dedicated daemon configuration only
+      ansible.builtin.copy:
+        src: terminal/daemon.json
+        dest: '{{ terminal_home }}/.config/docker/daemon.json'
+        owner: '{{ terminal_account }}'
+        group: '{{ terminal_account }}'
+        mode: '0600'
+    - name: Install dedicated user services without starting them
+      ansible.builtin.copy:
+        src: 'terminal/{{ item }}'
+        dest: '{{ terminal_home }}/.config/systemd/user/{{ item }}'
+        owner: '{{ terminal_account }}'
+        group: '{{ terminal_account }}'
+        mode: '0600'
+      loop: [docker.service, stack.service]
+    - name: Install trusted operator tools
+      ansible.builtin.copy:
+        src: '../scripts/terminal/{{ item }}'
+        dest: '/opt/bdb-terminal/{{ item }}'
+        owner: root
+        group: root
+        mode: '0755'
+      loop: [stack-control.py, verify.py, apply-policy.py]
+    - name: Install namespace-local policy source without applying it
+      ansible.builtin.copy:
+        src: terminal/network.nft
+        dest: /opt/bdb-terminal/network.nft
+        owner: root
+        group: root
+        mode: '0644'
+    - name: Prepare isolated account budget and controller delegation directories
+      ansible.builtin.file:
+        path: '/etc/systemd/system/{{ item }}'
+        state: directory
+        mode: '0755'
+      loop:
+        - 'user-{{ terminal_user.uid }}.slice.d'
+        - 'user@{{ terminal_user.uid }}.service.d'
+    - name: Apply aggregate account budget without changing website service limits
+      ansible.builtin.copy:
+        src: terminal/user-budget.conf
+        dest: '/etc/systemd/system/user-{{ terminal_user.uid }}.slice.d/terminal-budget.conf'
+        owner: root
+        group: root
+        mode: '0644'
+    - name: Delegate required controllers to only this user manager
+      ansible.builtin.copy:
+        content: "[Service]\nDelegate=cpu cpuset io memory pids\n"
+        dest: '/etc/systemd/system/user@{{ terminal_user.uid }}.service.d/terminal-delegation.conf'
+        owner: root
+        group: root
+        mode: '0644'
+    - name: Reload scoped systemd definitions
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+    - name: Record that engine start and public activation require separate effective verification
+      ansible.builtin.debug:
+        msg: >-
+          Prepared only. No engine/containers/public listener started. Preserve AppArmor and
+          unprivileged-userns policy. Verify helper profiles, scoped cgroup delegation and namespace
+          firewall before controlled engine startup. No Caddy changes made by this playbook.

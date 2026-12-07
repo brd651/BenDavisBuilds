@@ -30,6 +30,8 @@
     "@astrojs/markdown-satteri": "0.4.3",
     "@astrojs/mdx": "8.0.3",
     "@astrojs/rss": "4.0.19",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
     "animejs": "4.5.0",
     "astro": "7.3.8",
     "three": "0.187.0"

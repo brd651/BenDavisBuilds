@@ -9,7 +9,7 @@ import SiteNavigation from '../components/SiteNavigation.astro';
 import HeroViewport from '../components/HeroViewport.astro';
 import { ClientRouter } from 'astro:transitions';
 interface Props { noindex?: boolean; title: string; description?: string; homepageHero?: boolean; entrance?: boolean; sampleContent?: boolean; socialMetadata?: boolean; articleMetadata?: { publishedAt?: string; updatedAt?: string; author?: string; image?: string; imageAlt?: string } }
-const { title, homepageHero = false, sampleContent = true, description = 'Built Signal development template. Clearly labeled sample content.' } = Astro.props;
+const { title, homepageHero = false, description = 'Built Signal development template. Clearly labeled sample content.' } = Astro.props;
 const path = Astro.url.pathname;
 const entrance = Astro.props.entrance === true;
 const entranceNavigation = ['/', '/leadership/', '/building/'].includes(path);
@@ -74,7 +74,6 @@ const articleMetadata = Astro.props.articleMetadata;
   </head>
   <body class:list={[{ homepage: homepageHero || entrance, "entrance-page": entrance }]}>
     <a class="skip-link" href="#main">Skip to content</a>
-    {!homepageHero && !entrance && <div class="development-notice"><span class="notice-label">Development preview</span><span>{sampleContent ? 'Sample content · design in progress' : 'Sample content elsewhere · design in progress'}</span></div>}
     {!entrance && <header class:list={["site-header", "shell", { "homepage-header": homepageHero }]}>
       <a class="wordmark" href="/"><BrandMark /><span class="wordmark-type"><strong>Ben Davis</strong><small>BEN DAVIS BUILDS</small></span></a>
       <SiteNavigation />

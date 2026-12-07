@@ -35,7 +35,7 @@ for (const width of [390, 768, 1366]) test(`shared navigation: links, disclosure
   }
   expect((await new AxeBuilder({ page }).withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze()).violations).toEqual([]);
   for (const href of await nav.locator('a').evaluateAll(links => [...new Set(links.map(link => link.getAttribute('href')!))])) expect((await request.get(href)).status(), href).toBe(200);
-  await writing.click(); await page.locator('.development-notice').click();
+  await writing.click(); await page.locator('.site-header').click({position:{x:1,y:1}});
   await expect(page.locator('summary[aria-label="Writing options"]')).toHaveAttribute('aria-expanded', 'false');
   if (width <= 1100) await expect(menu).toHaveAttribute('aria-expanded', 'false');
 });

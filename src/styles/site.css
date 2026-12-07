@@ -16,8 +16,6 @@ h2 { font-size: clamp(2rem, 3.4vw, 3.15rem); font-weight: 600; }
 h3 { font-size: 1.5rem; font-weight: 600; }
 p { margin-bottom: 1.2rem; }
 .shell { width: min(100% - 3rem, 1200px); margin-inline: auto; }
-.development-notice { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem 1rem; padding: .55rem 1.5rem; background: var(--bs-surface); color: var(--bs-muted); font-size: .8125rem; border-bottom: 1px solid var(--bs-line); }
-.notice-label { color: var(--bs-text); font-weight: 650; }
 .site-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.5rem; min-height: 112px; padding-block: 1.6rem; }
 .wordmark { display: inline-flex; flex-direction: column; text-decoration: none; flex-shrink: 0; }
 .wordmark > span { display: flex; align-items: center; gap: .6rem; font-size: 1.65rem; font-weight: 720; letter-spacing: -.04em; line-height: 1.2; }
@@ -154,20 +152,18 @@ figcaption { color: var(--bs-muted); font-size: .875rem; margin: .5rem; }
   body.homepage {
     --home-shell-width: clamp(75rem, 62.5vw, 100rem);
     --home-header-height: 7rem;
-    --home-notice-height: 2.625rem;
   }
   .homepage .shell:not(.homepage-main) { width: min(calc(100% - 3rem), var(--home-shell-width)); }
-  .homepage .development-notice { min-height: var(--home-notice-height); align-items: center; }
   body.homepage .homepage-header { min-height: var(--home-header-height); }
   .homepage .card p, .homepage .feature-copy p { max-width: 55ch; }
 }
 
-/* Measured banner/header heights leave a restrained glimpse of the unchanged next section. */
+/* Measured header height leave a restrained glimpse of the unchanged next section. */
 @media (min-width: 701px) {
   body.homepage {
     --home-section-preview: clamp(0px, calc((100vw - 700px) * .28), 90px);
     /* A continuous image floor keeps peak and full hiker inside very wide stages. */
-    --home-hero-height: max(calc(100vw * .37), min(calc(100svh - var(--home-chrome-height, calc(7rem + 2.625rem)) - var(--home-section-preview)), calc(702px + max(0px, calc((100vw - 1000px) * .5)))));
+    --home-hero-height: max(calc(100vw * .37), min(calc(100svh - var(--home-chrome-height, 7rem) - var(--home-section-preview)), calc(702px + max(0px, calc((100vw - 1000px) * .5)))));
   }
   /* Only the leading transition gap changes, so the existing intro is visible at 4K too. */
   .homepage-main > .shell > .section:first-child { padding-block-start: clamp(40px, 2svh, 48px); }

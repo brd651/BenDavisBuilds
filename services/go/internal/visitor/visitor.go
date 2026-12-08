@@ -117,16 +117,6 @@ func (h *Handler) trusted(ip netip.Addr) bool {
 	}
 	return false
 }
-
-// PublicAddress reuses the exact configured trust policy; an unavailable address fails closed.
-func (h *Handler) PublicAddress(r *http.Request) (string, bool) {
-	ip, ok := h.address(r)
-	if !ok {
-		return "", false
-	}
-	return ip.String(), true
-}
-
 func (h *Handler) address(r *http.Request) (netip.Addr, bool) {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

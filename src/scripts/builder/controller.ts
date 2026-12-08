@@ -1,4 +1,3 @@
-import {createBackend,type Backend} from './backend';
 import {createBoot,bootCompleted,bootTimings,type BootController} from './boot';
 import {createVisitorClient,connectionLines} from './visitor';
 import {createLocalCommandProvider} from '../../lib/builder/provider';
@@ -11,11 +10,11 @@ import {PageBrowser} from './browser';
 type Leaf={type:'leaf';id:number};
 type Split={type:'split';axis:'h'|'v';ratio:number;first:Layout;second:Layout};
 type Layout=Leaf|Split;
-type Term={kind:'terminal';id:number;element:HTMLElement;output:HTMLElement;input:HTMLTextAreaElement;label:HTMLElement;cwd:string;history:string[];cursor:number;draft:string;stop?:()=>void;cleanup?:()=>void;boot?:BootController;interacted?:boolean;backend?:Backend};
+type Term={kind:'terminal';id:number;element:HTMLElement;output:HTMLElement;input:HTMLTextAreaElement;label:HTMLElement;cwd:string;history:string[];cursor:number;draft:string;stop?:()=>void;cleanup?:()=>void;boot?:BootController;interacted?:boolean};
 type Browser={kind:'browser';id:number;element:HTMLElement;browser:PageBrowser};
 type Pane=Term|Browser;
 type WindowState={id:number;name:string;host:HTMLElement;layout:Layout;active:number;zoom?:number};
-type Config={backendEnabled?:boolean;entries:PublishedRecord[];ascii:string;asciiTones?:string[];labs:{baseUrl:string;feedUrl:string};routes:string[];writingRoute:string};
+type Config={entries:PublishedRecord[];ascii:string;asciiTones?:string[];labs:{baseUrl:string;feedUrl:string};routes:string[];writingRoute:string};
 let lifecycle:AbortController|undefined,activeRoot:HTMLElement|null=null;
 function initialize(){
   const candidate=document.querySelector<HTMLElement>('[data-builder]');
@@ -87,7 +86,6 @@ function initialize(){
     form.append(label,input);element.append(output,form);panes.set(id,term);prompt(term);
     const observer=new ResizeObserver(()=>resizeInput(term));observer.observe(element);term.cleanup=()=>observer.disconnect();signal.addEventListener('abort',term.cleanup,{once:true});
     if(intro)profile(term);
-    input.addEventListener('paste',event=>{if(new TextEncoder().encode(event.clipboardData?.getData('text')??'').byteLength>8192){event.preventDefault();print(term,'Paste limit: 8 KiB.');}},{signal});
     element.addEventListener('focusin',()=>focusPane(id,false),{signal});
     element.addEventListener('pointerdown',event=>{focusPane(id,false);if(event.target===element||event.target===output)input.focus({preventScroll:true});},{signal});
     input.addEventListener('beforeinput',event=>{if(event.inputType.startsWith('insert')){term.interacted=true;term.boot?.skip();}},{signal});
@@ -97,7 +95,7 @@ function initialize(){
       if((event.key.length===1&&!event.ctrlKey&&!event.metaKey&&!event.altKey)||event.key==='Escape'){if(event.key==='Escape'&&term.boot?.running)event.preventDefault();term.interacted=true;term.boot?.skip();}
       if(event.ctrlKey&&event.key.toLowerCase()==='b'){term.boot?.skip();event.preventDefault();prefixUntil=Date.now()+1500;return;}
       if(prefixUntil>Date.now()) {prefixUntil=0;const key=event.key;if(['%','"','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','c','n','p','z'].includes(key)){event.preventDefault();if(key==='%')split(term.id,'h');else if(key==='"')split(term.id,'v');else if(key==='c')newWindow();else if(key==='n')switchWindow(current+1);else if(key==='p')switchWindow(current-1);else if(key==='z')zoom();else cyclePane(key==='ArrowLeft'||key==='ArrowUp'?-1:1);return;}}
-      if(event.ctrlKey&&event.key.toLowerCase()==='c'){if(input.selectionStart!==input.selectionEnd||window.getSelection()?.toString())return;event.preventDefault();term.boot?.skip();if(term.backend?.state==='connecting')term.backend.close();term.stop?.();term.stop=undefined;input.value='';resizeInput(term);print(term,'^C');return;}
+      if(event.ctrlKey&&event.key.toLowerCase()==='c'){if(input.selectionStart!==input.selectionEnd||window.getSelection()?.toString())return;event.preventDefault();term.boot?.skip();term.stop?.();term.stop=undefined;input.value='';resizeInput(term);print(term,'^C');return;}
       if(event.ctrlKey||event.metaKey||event.altKey)return;
       if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();submit(term);}
       if((event.key==='ArrowUp'||event.key==='ArrowDown')&&!input.value.includes('\n')){event.preventDefault();if(term.cursor===term.history.length)term.draft=input.value;term.cursor=Math.max(0,Math.min(term.history.length,term.cursor+(event.key==='ArrowUp'?-1:1)));input.value=term.history[term.cursor]??term.draft;resizeInput(term);}
@@ -126,7 +124,7 @@ function initialize(){
   function replaceLeaf(tree:Layout,id:number,replacement:Layout):Layout {if(tree.type==='leaf')return tree.id===id?replacement:tree;tree.first=replaceLeaf(tree.first,id,replacement);tree.second=replaceLeaf(tree.second,id,replacement);return tree;}
   function split(id:number,axis:'h'|'v',next?:Pane,ratio=.5){const w=currentWindow();if(paneIds(w.layout).length>=4){announce('Four panes per window.');if(panes.get(id)?.kind==='terminal')print(panes.get(id) as Term,'pane limit: four per window');return false;}const pane=next??termPane();w.layout=replaceLeaf(w.layout,id,{type:'split',axis,ratio,first:{type:'leaf',id},second:{type:'leaf',id:pane.id}});w.zoom=undefined;redraw();focusPane(pane.id);return true;}
   function removeLeaf(tree:Layout,id:number):Layout|undefined {if(tree.type==='leaf')return tree.id===id?undefined:tree;const a=removeLeaf(tree.first,id),b=removeLeaf(tree.second,id);if(!a)return b;if(!b)return a;return {...tree,first:a,second:b};}
-  function closePane(id=currentWindow().active){const w=currentWindow();const pane=panes.get(id);if(!pane)return;if(pane.kind==='terminal'){pane.backend?.close();pane.boot?.dispose();pane.stop?.();pane.cleanup?.();}else pane.browser.dispose();pane.element.remove();panes.delete(id);const layout=removeLeaf(w.layout,id);w.layout=layout??{type:'leaf',id:termPane().id};w.active=paneIds(w.layout)[0]!;w.zoom=undefined;if(!paneIds(w.layout).some(id=>panes.get(id)?.kind==='browser'))w.name='terminal';redraw();focusPane(w.active);}
+  function closePane(id=currentWindow().active){const w=currentWindow();const pane=panes.get(id);if(!pane)return;if(pane.kind==='terminal'){pane.boot?.dispose();pane.stop?.();pane.cleanup?.();}else pane.browser.dispose();pane.element.remove();panes.delete(id);const layout=removeLeaf(w.layout,id);w.layout=layout??{type:'leaf',id:termPane().id};w.active=paneIds(w.layout)[0]!;w.zoom=undefined;if(!paneIds(w.layout).some(id=>panes.get(id)?.kind==='browser'))w.name='terminal';redraw();focusPane(w.active);}
   function zoom(){const w=currentWindow();w.zoom=w.zoom?undefined:w.active;sync();}
   function newWindow(intro=false){if(windows.length>=4){const term=activeTerminal();if(term)print(term,'window limit: four per session');return;}const term=termPane(intro),host=document.createElement('div');host.className='workspace-window';const id=++windowId;windows.push({id,name:'terminal',host,active:term.id,layout:{type:'leaf',id:term.id}});hosts.append(host);current=windows.length-1;redraw();if(!intro)focusPane(term.id);}
   function browserRoute(raw:string){try{const url=new URL(raw,location.origin);return url.origin===location.origin&&routes.has(url.pathname)?url.pathname+url.search+url.hash:undefined;}catch{return undefined;}}
@@ -143,8 +141,8 @@ function initialize(){
     for(const item of entries){list.append(button(item.name,()=>{void run(term,item.name);}),Object.assign(document.createElement('span'),{textContent:all?`[${item.group}] ${item.description}`:item.description}));}append(term,list);
     if(!all)print(term,'help --all   more commands\nhelp <name>  command details');
   }
-  function submit(term:Term){if(term.backend?.state==='connecting')return;term.boot?.skip();const raw=term.input.value.trim();if(!raw)return;term.stop?.();term.stop=undefined;term.history.push(raw);if(term.history.length>200)term.history.shift();term.cursor=term.history.length;term.draft='';term.input.value='';resizeInput(term);
-    const echo=document.createElement('pre');echo.className='command-echo';echo.textContent=`visitor@bendavis:${term.cwd==='/'?'~':'~'+term.cwd}$ ${raw}`;let remoteCandidate=false;try{const name=parseCommand(raw)[0]?.toLowerCase()??'';remoteCandidate=!!config.backendEnabled&&!permittedCommands.has(name==='?'?'help':name==='lab'?'labs':name);}catch{}if(!remoteCandidate)append(term,echo);void run(term,raw);
+  function submit(term:Term){term.boot?.skip();const raw=term.input.value.trim();if(!raw)return;term.stop?.();term.stop=undefined;term.history.push(raw);if(term.history.length>200)term.history.shift();term.cursor=term.history.length;term.draft='';term.input.value='';resizeInput(term);
+    const echo=document.createElement('pre');echo.className='command-echo';echo.textContent=`visitor@bendavis:${term.cwd==='/'?'~':'~'+term.cwd}$ ${raw}`;append(term,echo);void run(term,raw);
   }
   async function labs(term:Term,args:string[]){
     print(term,builderCopy.labs);link(term,'Open Labs ↗',config.labs.baseUrl);
@@ -157,7 +155,7 @@ function initialize(){
     term.boot?.skip();term.stop?.();term.stop=undefined;
     let tokens:string[];try{tokens=parseCommand(raw);}catch{print(term,'syntax error: unclosed quote');return;}const name=tokens[0]?.toLowerCase()??'',args=tokens.slice(1),arg=args.join(' ');
     const canonical=name==='?'?'help':name==='lab'?'labs':name;
-    if(!permittedCommands.has(canonical)){if(config.backendEnabled)await connectBackend(term,raw);else print(term,`${name}: command not found. Type ?`);return;}
+    if(!permittedCommands.has(canonical)){print(term,`${name}: command not found. Type ?`);return;}
     try {
     if(localCommands.handles(name)){
       const result=localCommands.execute(name,args,{cwd:term.cwd,history:term.history,filesystem:fs,elapsedMs:performance.now()-startedAt});
@@ -178,7 +176,6 @@ function initialize(){
       case 'home':location.assign('/');break;
       case 'clear':term.output.replaceChildren();break;
       case 'reset':term.boot?.dispose();term.output.replaceChildren();term.history=[];term.cursor=0;term.draft='';term.cwd='/';term.input.value='';resizeInput(term);prompt(term);startBoot(term,true);return;
-      case 'shell':if(arg==='local'){term.backend?.close();}else await connectBackend(term);break;
       case 'boot':startBoot(term,true);return;
       case 'visitor':await showVisitor(term);return;
       case 'split':split(term.id,args[0]==='v'?'v':'h');break;
@@ -189,43 +186,11 @@ function initialize(){
       case 'window':if(args[0]==='new')newWindow();else if(args[0]==='previous')switchWindow(current-1);else if(args[0]==='next'||!arg)switchWindow(current+1);else if(Number(arg)>=1&&Number(arg)<=windows.length)switchWindow(Number(arg)-1);else print(term,'usage: window new | next | previous | number');break;
       case 'theme':{const t=args[0];if(t&&['dark','light','system'].includes(t)){try{localStorage.setItem('built-signal-theme',t);}catch{}document.documentElement.dataset.theme=t==='system'?(matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'):t;print(term,`appearance: ${t}`);}else print(term,'usage: theme dark | light | system');break;}
       case 'matrix':{if(matchMedia('(prefers-reduced-motion:reduce)').matches){print(term,'0101  BUILD / LEARN / REPEAT  1010');break;}const pre=document.createElement('pre');pre.setAttribute('aria-hidden','true');append(term,pre);let count=0;const draw=()=>{pre.textContent=Array.from({length:5},()=>Array.from({length:Math.min(50,Math.floor(term.element.clientWidth/9))},()=>Math.random()>.5?'1':'0').join('')).join('\n');if(++count>=16)stop();};const timer=setInterval(draw,90);const stop=()=>{clearInterval(timer);if(term.stop===stop)term.stop=undefined;pre.remove();};term.stop=stop;draw();break;}
-      default:if(config.backendEnabled)await connectBackend(term,raw);else print(term,`${name}: command not found. Type ?`);
+      default:print(term,`${name}: command not found. Type ?`);
     }}catch{if(panes.has(term.id))print(term,`${name}: request could not finish. Type ?`);}if(panes.has(term.id))announce(`${name} finished`);
   }
   root.querySelectorAll<HTMLElement>('[data-tool]').forEach(control=>control.addEventListener('click',()=>{const action=control.dataset.tool;const term=activeTerminal();term?.boot?.skip();if(action==='focus')cyclePane(1);else if(action==='zoom')zoom();else if(action==='close')closePane();else if(action==='window-new')newWindow();else if(action==='window-next')switchWindow(current+1);else if(action==='split-h'||action==='split-v')split(currentWindow().active,action==='split-h'?'h':'v');else if(action==='theme'){const t=document.documentElement.dataset.theme==='light'?'dark':'light';if(term)void run(term,`theme ${t}`);}else if(term){void run(term,'?');focusPane(term.id);}root.querySelector<HTMLDetailsElement>('details[open]')?.removeAttribute('open');},{signal}));
   const media=matchMedia('(prefers-color-scheme:light)');media.addEventListener('change',()=>{try{if(localStorage.getItem('built-signal-theme')==='system')document.documentElement.dataset.theme=media.matches?'light':'dark';}catch{}},{signal});
-  async function connectBackend(term:Term,pending=''){
-    if(!config.backendEnabled){print(term,'Emulated shell unavailable. Local commands remain ready.');return;}
-    if(term.backend&&['connecting','connected'].includes(term.backend.state)){if(pending)term.input.value=pending;return;}
-    term.boot?.skip();
-    const host=document.createElement('div');host.className='remote-terminal';host.hidden=true;
-    const controls=document.createElement('div');controls.className='backend-controls';
-    const state=document.createElement('span');state.textContent='local';
-    const notice=document.createElement('p');notice.className='backend-notice';notice.textContent='Interactive demo. Submitted commands are logged; please do not enter passwords or secrets.';
-    controls.append(state,button('Use local terminal',()=>{term.backend?.close();term.input.focus({preventScroll:true});}));term.output.append(controls,notice,host);
-    const localForm=term.input.closest('form')!;
-    const actions=new Set(['projects','writing','contact','labs','page','home','open','split','focus','window','zoom','close','boot','visitor','clear','reset']);
-    term.backend=createBackend({host,signal,
-      handoff:()=>!term.input.value&&!signal.aborted&&!document.hidden&&currentWindow().active===term.id,
-      state(value,ownedFocus){state.textContent=value;localForm.hidden=value==='connected';notice.hidden=!['connecting','connected'].includes(value);if(value==='connected'){term.element.scrollTop+=controls.getBoundingClientRect().top-term.element.getBoundingClientRect().top-12;}if(value==='closed'||value==='busy/unavailable'){host.hidden=true;if(ownedFocus&&!signal.aborted&&currentWindow().active===term.id)term.input.focus({preventScroll:true});}},
-      restore(value){term.input.value=value+(term.input.value?'\n'+term.input.value:'');resizeInput(term);},
-      async action(action){if(!actions.has(action.name)||action.args.length>2||action.args.some(a=>!/^[a-zA-Z0-9_/?-]{1,120}$/.test(a)))throw Error('Invalid application event');
-        if(action.name==='labs'){
-          if(action.args[0]==='open'&&!action.args[1])return config.labs.baseUrl;
-          try{const result=await provider.load(AbortSignal.timeout(650));const header=[builderCopy.labs,config.labs.baseUrl,`Source updated: ${result.data.updatedAt}${result.cached?' (cached)':''}`];
-            if(action.args[0]==='open'&&action.args[1]){const item=result.data.projects.find(p=>p.slug===action.args[1]);return item?[...header,item.title,item.summary,item.url].join('\n'):'No published Labs record with that slug.';}
-            return [...header,...result.data.projects.map(p=>p.title+' / '+p.url)].join('\n');
-          }catch{return [builderCopy.labs,config.labs.baseUrl,'Published Labs data unavailable. Open Labs remains available.'].join('\n');}
-        }
-        if(action.name==='visitor'){const data=await visitorClient.load(true);return connectionLines(data).join('\n');}
-        if(action.name==='clear'){return '';}
-        if(action.name==='reset'||action.name==='boot'){term.backend?.close();await run(term,action.name);return '';}
-        if(action.name==='open'&&!['projects','writing',...config.entries.map(e=>e.slug)].includes(action.args[0]??''))throw Error('Unknown document');
-        await run(term,[action.name,...action.args].join(' '));return '';
-      },shortcut(command){void run(term,command);},
-    });
-    await term.backend.connect(pending);
-  }
   function startBoot(term:Term,replay=false){
     term.boot?.dispose();
     if(!replay&&bootCompleted()){profile(term);return;}
@@ -255,7 +220,7 @@ function initialize(){
   document.addEventListener('entrance:revealed',arrive,{signal,once:true});hosts.addEventListener('animationend',()=>root.classList.remove('arriving'),{signal});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)for(const pane of panes.values())if(pane.kind==='terminal'){pane.boot?.skip();pane.stop?.();}},{signal});
   reduced.addEventListener('change',()=>{if(reduced.matches){root.classList.remove('arriving');for(const pane of panes.values())if(pane.kind==='terminal')pane.boot?.skip();}},{signal});
-  signal.addEventListener('abort',()=>{provider.dispose();for(const pane of panes.values()){if(pane.kind==='terminal'){pane.backend?.close();pane.boot?.dispose();pane.stop?.();}else pane.browser.dispose();}},{once:true});
+  signal.addEventListener('abort',()=>{provider.dispose();for(const pane of panes.values()){if(pane.kind==='terminal'){pane.boot?.dispose();pane.stop?.();}else pane.browser.dispose();}},{once:true});
   try{newWindow(false);hosts.hidden=false;root.querySelector<HTMLElement>('.session-bar')!.hidden=false;root.querySelector<HTMLElement>('.terminal-fallback')!.hidden=true;if(root.dataset.entranceRevealed==='true'||!document.querySelector('[data-entrance]'))arrive();}
   catch{life.abort();hosts.hidden=true;root.querySelector<HTMLElement>('.session-bar')!.hidden=true;root.querySelector<HTMLElement>('.terminal-fallback')!.hidden=false;}
 }

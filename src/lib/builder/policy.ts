@@ -1,7 +1,7 @@
 import type {createFileSystem} from './filesystem.ts';
 import type {commandRegistry} from './commands.ts';
 import type {CommandProvider} from './provider.ts';
-export const workspaceHandlers=new Set(['help','commands','man','about','neofetch','projects','writing','contact','browser','open','labs','page','home','clear','reset','split','focus','resize','close','zoom','window','theme','matrix','boot','visitor','shell']);
+export const workspaceHandlers=new Set(['help','commands','man','about','neofetch','projects','writing','contact','browser','open','labs','page','home','clear','reset','split','focus','resize','close','zoom','window','theme','matrix','boot','visitor']);
 export function permittedRoute(route:string):boolean {
  return /^\/(?:[a-z0-9-]+\/)*$/.test(route)&&!route.startsWith('/builder')&&!route.startsWith('/api/')&&route!=='/';
 }

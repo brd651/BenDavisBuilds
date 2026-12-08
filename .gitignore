@@ -26,7 +26,3 @@ ben-davis-builds-analytics-*.json
 **/*.db
 **/*.db-*
 /services/go/bin/
-
-# Python integration bytecode and disposable terminal state.
-__pycache__/
-*.pyc

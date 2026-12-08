@@ -23,7 +23,6 @@ export const commandRegistry: {name:string;group:CommandGroup;description:string
     ['date','Show your browser’s current date','date'],
     ['uname','Name this browser-based environment (not a server OS)','uname'],
     ['uptime','Elapsed browser workspace session time, not server uptime','uptime'],
-    ['shell','Connect this pane to the restricted emulated shell when enabled; shell local returns to local commands','shell [local]'],
     ['boot','Replay the presentation in this pane; Escape or typing skips','boot'],
     ['visitor','Retry the bounded public connection lookup. Approximate IP location may reflect a VPN or carrier exit; no GPS or local-network scan','visitor'],
     ['history','Show this pane’s command history','history'],

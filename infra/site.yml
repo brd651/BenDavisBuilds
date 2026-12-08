@@ -4,13 +4,6 @@
   become: true
   gather_facts: true
   pre_tasks:
-    - name: Refuse public terminal admission without reviewed runtime evidence
-      ansible.builtin.assert:
-        that:
-          - contact_service_enabled | default(false)
-          - terminal_backend_verified | default(false)
-        fail_msg: Keep terminal_backend_enabled false until actual isolation, resource and proxy tests pass independent review.
-      when: terminal_backend_enabled | default(false)
     - name: Require supported configuration and explicit DNS readiness
       ansible.builtin.assert:
         that:

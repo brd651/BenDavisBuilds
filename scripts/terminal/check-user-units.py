@@ -64,6 +64,7 @@ for relative in ['.local/share/systemd', '.config/environment.d', '.config/syste
     require(not path.exists() and not path.is_symlink(), 'Unexpected account-local activation configuration')
 roots = ['/etc/systemd/user', '/etc/xdg/systemd/user', '/usr/local/lib/systemd/user',
          '/usr/local/share/systemd/user', '/usr/lib/systemd/user', '/usr/share/systemd/user',
+         '/var/lib/snapd/desktop/systemd/user',
          '/run/systemd/user', f'/run/user/{user.pw_uid}/systemd/user',
          f'/run/user/{user.pw_uid}/systemd/transient', f'/run/user/{user.pw_uid}/systemd/generator',
          f'/run/user/{user.pw_uid}/systemd/generator.early', f'/run/user/{user.pw_uid}/systemd/generator.late']
@@ -120,6 +121,27 @@ for root in ['/etc/systemd/user-generators', '/etc/systemd/user-environment-gene
         require({entry.name for entry in entries} <= expected_generators.get(root, set()), 'Unexpected user generator')
         for entry in entries:
             vendor(entry)
+# Ubuntu's package-verified Snapd environment file extends the standard data
+# roots by one known path. That path is included in the unit-root audit above.
+SNAP_ENVIRONMENT_LINE = 'XDG_DATA_DIRS=${XDG_DATA_DIRS:-/usr/local/share/:/usr/share/}:/var/lib/snapd/desktop'
+LOAD_PATH_KEYS = r'\b(SYSTEMD_(UNIT_PATH|GENERATOR_PATH|ENVIRONMENT_GENERATOR_PATH)|XDG_(CONFIG|DATA)_(HOME|DIRS))\b'
+
+
+def permitted_environment_line(file, line):
+    if line.lstrip().startswith('#') or not re.search(LOAD_PATH_KEYS, line):
+        return True
+    if file != pathlib.Path('/usr/lib/environment.d/990-snapd.conf') or line != SNAP_ENVIRONMENT_LINE:
+        return False
+    # A filename or plausible-looking value alone never grants an exception.
+    vendor(file)
+    safe_root(file.parent)
+    ancestor = pathlib.Path('/var/lib/snapd/desktop')
+    while not ancestor.exists() and not ancestor.is_symlink():
+        ancestor = ancestor.parent
+    safe_root(ancestor)
+    return True
+
+
 # The allowed environment generator must not redirect lookup to an unaudited tree.
 environment_files = [pathlib.Path('/etc/environment'), pathlib.Path('/etc/security/pam_env.conf')]
 manager_files = [pathlib.Path('/etc/systemd/user.conf'), pathlib.Path('/usr/lib/systemd/user.conf')]
@@ -146,8 +168,6 @@ for file in environment_files:
         file = file.resolve()
     immutable(file)
     for line in file.read_text().splitlines():
-        if line.lstrip().startswith('#'):
-            continue
-        require(not re.search(r'\b(SYSTEMD_(UNIT_PATH|GENERATOR_PATH|ENVIRONMENT_GENERATOR_PATH)|XDG_(CONFIG|DATA)_(HOME|DIRS))\b', line),
-                'Environment redirects the audited user-unit activation paths')
+        require(permitted_environment_line(file, line),
+                f'Environment redirects the audited user-unit activation paths: {file}')
 print(json.dumps({'unit_activation_audit': True, 'account_masks': sorted(masks), 'public_activation_verified': False}))

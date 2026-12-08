@@ -29,6 +29,29 @@ def docker(*args):
     return run(['/opt/bdb-terminal/bin/docker', *args]).stdout
 
 
+def observed_kernel_units(candidates):
+    """Identify kernel-observed units with no systemd configuration attached."""
+    candidates = sorted(name for name in candidates if name.endswith(('.device', '.mount', '.swap')))
+    if not candidates:
+        return set()
+    # Names includes systemd's aliases for the same observed device or swap.
+    output = run(['systemctl', '--user', 'show', '--all',
+                  '--property=Names,FragmentPath,SourcePath,DropInPaths',
+                  '--', *candidates]).stdout
+    observed = set()
+    for block in output.strip().split('\n\n'):
+        fields = dict(line.split('=', 1) for line in block.splitlines() if '=' in line)
+        if fields.get('FragmentPath') != '' or fields.get('DropInPaths') != '':
+            continue
+        source = fields.get('SourcePath')
+        for name in fields.get('Names', '').split():
+            if (name.endswith(('.device', '.swap')) and source == '') or (
+                name.endswith('.mount') and source == '/proc/self/mountinfo'
+            ):
+                observed.add(name)
+    return observed.intersection(candidates)
+
+
 try:
     base = pathlib.Path(f'/sys/fs/cgroup/user.slice/user-{USER.pw_uid}.slice')
     expected = {'memory.max': '536870912', 'memory.high': '402653184', 'memory.swap.max': '0',
@@ -63,7 +86,11 @@ try:
     unit_policy = json.loads(policy_path.read_text())
     active = json.loads(run(['systemctl', '--user', 'list-units', '--state=active,activating', '--all', '--no-pager', '--output=json']).stdout)
     report['active_units_before_engine'] = [item['unit'] for item in active]
-    require(all(item['unit'] in unit_policy['active_before_engine'] for item in active),
+    unexpected = set(report['active_units_before_engine']) - set(unit_policy['active_before_engine'])
+    observed = observed_kernel_units(unexpected)
+    report['observed_kernel_units'] = sorted(observed)
+    report['unexpected_active_units'] = sorted(unexpected - observed)
+    require(not report['unexpected_active_units'],
             'Unexpected active user unit; engine startup refused')
     # The user unit and every subprocess inherit the already verified capped slice.
     run(['systemctl', '--user', 'start', 'docker.service'], timeout=55)

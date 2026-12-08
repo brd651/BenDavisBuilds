@@ -21,7 +21,7 @@ test('splits, focus, windows, resizing and zoom preserve state',async({page})=>{
  await page.goto('/builder/');await run(page,'echo first-pane');await run(page,'cd projects');await command(page).fill('draft kept');
  await command(page).press('Control+b');await command(page).press('%');await expect(page.locator('.terminal-pane')).toHaveCount(2);
  await run(page,'echo second-pane');await run(page,'focus 1');await expect(command(page)).toHaveValue('draft kept');
- const separator=page.getByRole('separator');await separator.focus();await separator.press('ArrowRight');await expect(separator).toHaveAttribute('aria-valuenow','55');
+ const separator=page.locator('.workspace-window > .split-layout > .layout-child:last-child').getByRole('separator');await separator.focus();await separator.press('ArrowRight');await expect(separator).toHaveAttribute('aria-valuenow','55');
  const box=await separator.boundingBox();await page.mouse.move(box!.x+3,box!.y+40);await page.mouse.down();await page.mouse.move(box!.x+90,box!.y+40);await page.mouse.up();expect(Number(await separator.getAttribute('aria-valuenow'))).toBeGreaterThan(55);
  await command(page).fill('');await run(page,'zoom');await expect(page.locator('.workspace')).toHaveClass(/zoomed/);await run(page,'zoom');await expect(page.locator('.workspace')).not.toHaveClass(/zoomed/);
  await run(page,'window new');await expect(page.locator('.workspace-window:not([hidden]) .terminal-pane')).toHaveCount(1);await run(page,'echo new-window');await run(page,'window previous');await expect(page.locator('.workspace-window:not([hidden]) .terminal-pane.active .pane-output')).toContainText('first-pane');await run(page,'pwd');await expect(page.locator('.workspace-window:not([hidden]) .terminal-pane.active .pane-output')).toContainText('~/projects');
@@ -37,6 +37,29 @@ test('real page browser, links, back, canonical page, reuse and close',async({pa
  await page.locator('.workspace-window:not([hidden]) .terminal-pane .command-input').focus();
  await page.locator('.workspace-window:not([hidden]) .terminal-pane .command-input').focus();await run(page,'projects');await expect(page.locator('.browser-pane')).toHaveCount(1);
  await browser.getByRole('button',{name:'Close browser pane'}).click();await expect(page.locator('.browser-pane')).toHaveCount(0);await expect(page.locator('.workspace-window:not([hidden]) .pane-output')).toContainText('preserved');await expect(command(page)).toBeFocused();expect(errors).toEqual([]);
+});
+test('simulated Ubuntu and security monitors share the workspace and respect motion preferences',async({page})=>{
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto('/builder/');
+ const system=page.locator('[data-monitor="system"]'),agent=page.locator('[data-monitor="security"]');
+ await expect(system.getByRole('heading',{name:'htop'})).toBeVisible();
+ await expect(system).toContainText('Simulated Ubuntu');
+ await expect(agent).toContainText('sample checksums');
+ const [top,bottom,right]=await Promise.all([system.boundingBox(),agent.boundingBox(),command(page).boundingBox()]);
+ expect(top!.x).toBeLessThan(right!.x);expect(top!.y).toBeLessThan(bottom!.y);
+ await expect(system.getByRole('button',{name:'Resume htop updates'})).toBeVisible();
+ const cpu=system.getByRole('meter',{name:'CPU 0'});
+ const before=await cpu.getAttribute('value');
+ await system.getByRole('button',{name:'Resume htop updates'}).click();
+ await expect(cpu).not.toHaveAttribute('value',before!,{timeout:3500});
+ await system.getByRole('button',{name:'Pause htop updates'}).click();
+ await page.setViewportSize({width:390,height:844});
+ await page.getByRole('button',{name:'Next pane',exact:true}).click();
+ await expect(agent).toBeVisible();
+ await expect(system).toBeHidden();
+ await page.getByRole('button',{name:'Next pane',exact:true}).click();
+ await expect(command(page)).toBeVisible();
 });
 for(const theme of ['dark','light'])for(const width of [390,768,1440,3840])test(`${theme} ${width}: terminal layout and accessibility`,async({page})=>{
  await page.setViewportSize({width,height:width===3840?2160:900});await page.addInitScript(t=>localStorage.setItem('built-signal-theme',t),theme);await page.goto('/builder/');await expect(command(page)).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);

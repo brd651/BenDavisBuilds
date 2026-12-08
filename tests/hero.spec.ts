@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
+// Static CI preview has no Go API. Exercise the honest unavailable contract,
+// while the Go httptest suite separately checks actual address extraction.
+test.beforeEach(async({page})=>{await page.route('**/api/visitor-context.json',route=>route.fulfill({json:{ip:null,city:null,region:null,country:null,approximate:true,status:'unavailable'},headers:{'Cache-Control':'no-store'}}));});
+
 async function ready(page: import('@playwright/test').Page) {
   await page.goto('/');
   await expect(page.locator('[data-entrance]')).toHaveAttribute('data-ready','true');

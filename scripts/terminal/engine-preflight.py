@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bounded dedicated-engine check. Never pulls images, runs containers, or admits visitors."""
-import hashlib, json, os, pathlib, pwd, re, shlex, stat, subprocess
+import hashlib, json, os, pathlib, pwd, re, shlex, stat, subprocess, time
 
 HOME = pathlib.Path('/var/lib/bdb-terminal')
 USER = pwd.getpwnam('bdb-terminal')
@@ -111,32 +111,18 @@ try:
     require(not docker('image', 'ls', '-q').strip(), 'Engine-only probe refuses a pre-existing image store')
     report['engine'] = {key: info.get(key) for key in ['ServerVersion', 'CgroupVersion', 'CgroupDriver',
                          'SecurityOptions', 'MemoryLimit', 'SwapLimit', 'CpuCfsQuota', 'PidsLimit', 'Warnings']}
-    processes = []
-    helpers = []
-    for proc in pathlib.Path('/proc').glob('[0-9]*'):
-        try:
-            if proc.stat().st_uid != USER.pw_uid:
-                continue
-            group = (proc/'cgroup').read_text().strip()
-            require(f'/user-{USER.pw_uid}.slice/' in group, 'A runtime-account process escaped the parent budget')
-            processes.append({'pid': int(proc.name), 'cgroup': group})
-            exe = os.readlink(proc/'exe')
-            if exe == '/usr/bin/rootlesskit':
-                helpers.append({'pid': int(proc.name), 'executable': exe,
-                                'apparmor_label': (proc/'attr/current').read_text().strip()})
-        except FileNotFoundError:
-            continue
-        except PermissionError:
-            # RootlessKit's same-account processes should be inspectable; never ignore missing evidence.
-            raise RuntimeError('Cannot inspect an added process; administrator verification is required')
-    require(helpers and all(item['apparmor_label'].startswith('rootlesskit ') for item in helpers),
-            'Daemon-launched helper canonical path/profile not observed')
-    report['helpers'] = helpers
-    report['processes_in_parent'] = processes
     report['observed_engine_only'] = {key: (base/key).read_text().strip()
                                      for key in ['memory.current', 'memory.peak', 'pids.current', 'cpu.stat']}
     report['runtime_registered_not_executed'] = True
-    report['engine_ready'] = True
+    audit_ready = pathlib.Path(env['XDG_RUNTIME_DIR'])/f'bdb-engine-audit.{generation}'
+    fd = os.open(audit_ready, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    os.close(fd)
+    try:
+        # Ansible's administrator process observes the live daemon while it is capped.
+        time.sleep(20)
+        report['engine_checks_passed'] = True
+    finally:
+        audit_ready.unlink()
     report['remaining'] = ['actual gVisor/container cgroups, mounts and syscall boundary',
                            'namespace packet-path isolation', 'real Cowrie/gateway integration',
                            'three-session resource/load and proxy verification']

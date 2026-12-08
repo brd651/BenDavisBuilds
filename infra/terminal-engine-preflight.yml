@@ -157,6 +157,13 @@
               - --no-block
               - engine-preflight.service
           changed_when: true
+        - name: Verify actual runtime processes from the administrator side
+          ansible.builtin.command:
+            argv: [/usr/bin/python3, '-', '{{ terminal_engine_generation }}']
+            stdin: "{{ lookup('file', playbook_dir + '/../scripts/terminal/audit-engine-processes.py') }}"
+          register: terminal_process_audit
+          changed_when: false
+          no_log: true
         - name: Wait for bounded private diagnostic result
           ansible.builtin.wait_for:
             path: /var/lib/bdb-terminal/engine-preflight.{{ terminal_engine_generation }}.json
@@ -195,9 +202,19 @@
       ansible.builtin.assert:
         that:
           - (terminal_engine_report.content | b64decode | from_json).generation == terminal_engine_generation
+    - name: Combine worker, administrator and cleanup evidence
+      ansible.builtin.set_fact:
+        terminal_combined_report: >-
+          {{ (terminal_engine_report.content | b64decode | from_json) | combine({
+            'process_audit': terminal_process_audit.stdout | from_json,
+            'engine_ready': ((terminal_engine_report.content | b64decode | from_json).engine_checks_passed | default(false))
+              and ((terminal_engine_report.content | b64decode | from_json).engine_cleanup_verified | default(false))
+              and (terminal_process_audit.stdout | from_json).passed
+          }) }}
+      no_log: true
     - name: Save evidence privately on the controller
       ansible.builtin.copy:
-        content: '{{ terminal_engine_report.content | b64decode }}'
+        content: '{{ terminal_combined_report | to_nice_json }}'
         dest: '{{ terminal_private_report }}'
         mode: '0600'
       delegate_to: localhost
@@ -205,7 +222,7 @@
       no_log: true
     - name: Report engine prerequisite result without claiming container acceptance
       ansible.builtin.debug:
-        msg: "{{ (terminal_engine_report.content | b64decode | from_json) | dict2items | rejectattr('key', 'equalto', 'startup_output') | items2dict }}"
+        msg: "{{ terminal_combined_report | dict2items | rejectattr('key', 'in', ['startup_output', 'process_audit']) | items2dict }}"
     - name: Remove only this verified generated server report after private retrieval
       ansible.builtin.file:
         path: '/var/lib/bdb-terminal/engine-preflight.{{ terminal_engine_generation }}.json'

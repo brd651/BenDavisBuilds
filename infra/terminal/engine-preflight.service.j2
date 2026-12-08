@@ -1,0 +1,16 @@
+[Unit]
+Description=Bounded dedicated rootless engine preflight (no application containers)
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 /opt/bdb-terminal/engine-preflight.py
+ExecStopPost=/usr/bin/systemctl --user stop docker.service
+Environment=PATH=/opt/bdb-terminal/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=BDB_ENGINE_PREFLIGHT_GENERATION={{ terminal_engine_generation }}
+Environment=DOCKER_HOST=unix:///run/user/{{ terminal_runtime_uid }}/docker.sock
+Environment=XDG_RUNTIME_DIR=/run/user/{{ terminal_runtime_uid }}
+RuntimeMaxSec=90
+TimeoutStopSec=25
+Restart=no
+LimitCORE=0
+StandardOutput=null
+StandardError=null

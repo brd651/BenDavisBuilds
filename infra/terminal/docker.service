@@ -12,6 +12,7 @@ Restart=no
 Delegate=yes
 TasksMax=256
 TimeoutStartSec=45
+TimeoutStopSec=15
 StandardOutput=null
 StandardError=null
 [Install]

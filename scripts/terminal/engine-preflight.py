@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Bounded dedicated-engine check. Never pulls images, runs containers, or admits visitors."""
+import hashlib, json, os, pathlib, pwd, re, stat, subprocess
+
+HOME = pathlib.Path('/var/lib/bdb-terminal')
+USER = pwd.getpwnam('bdb-terminal')
+if os.getuid() != USER.pw_uid:
+    raise SystemExit('Dedicated runtime account required')
+generation = os.environ.get('BDB_ENGINE_PREFLIGHT_GENERATION', '')
+if not re.fullmatch('[a-f0-9]{32}', generation):
+    raise SystemExit('Explicit operator generation required')
+report = {'version': 1, 'generation': generation, 'engine_ready': False,
+          'public_activation_verified': False, 'application_containers_started': False}
+env = {**os.environ, 'DOCKER_HOST': f'unix:///run/user/{USER.pw_uid}/docker.sock',
+       'XDG_RUNTIME_DIR': f'/run/user/{USER.pw_uid}',
+       'DBUS_SESSION_BUS_ADDRESS': f'unix:path=/run/user/{USER.pw_uid}/bus'}
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def run(argv, timeout=12):
+    return subprocess.run(argv, env=env, capture_output=True, text=True, check=True, timeout=timeout)
+
+
+def docker(*args):
+    return run(['/opt/bdb-terminal/bin/docker', *args]).stdout
+
+
+try:
+    base = pathlib.Path(f'/sys/fs/cgroup/user.slice/user-{USER.pw_uid}.slice')
+    expected = {'memory.max': '536870912', 'memory.high': '402653184', 'memory.swap.max': '0',
+                'cpu.max': '30000 100000', 'pids.max': '256'}
+    report['aggregate_limits'] = {key: (base/key).read_text().strip() for key in expected}
+    require(report['aggregate_limits'] == expected, 'Parent cgroup limits differ from approved ceilings')
+    config = json.loads((HOME/'.config/docker/daemon.json').read_text())
+    required_args = ['--platform=systrap', '--network=sandbox', '--directfs=false', '--overlay2=none']
+    require(config['runtimes']['bdb-runsc'] == {'path': '/opt/bdb-terminal/bin/runsc', 'runtimeArgs': required_args},
+            'Dedicated gVisor runtime registration changed')
+    manifest_path = pathlib.Path('/opt/bdb-terminal/artifact-manifest.json')
+    metadata = manifest_path.lstat()
+    require(stat.S_ISREG(metadata.st_mode) and metadata.st_uid == 0 and not metadata.st_mode & 0o022,
+            'Runtime artifact manifest must be a root-owned regular file')
+    manifest = json.loads(manifest_path.read_text())
+    require({'bin/docker', 'bin/dockerd', 'bin/runsc', 'bin/rootlesskit', 'bin/containerd'} <= set(manifest),
+            'Required pinned runtime artifacts missing')
+    for relative, digest in manifest.items():
+        require(re.fullmatch(r'bin/[A-Za-z0-9_.\-/]+', relative) is not None and '..' not in relative.split('/'),
+                'Invalid runtime artifact path')
+        artifact = pathlib.Path('/opt/bdb-terminal')/relative
+        details = artifact.lstat()
+        require(stat.S_ISREG(details.st_mode) and details.st_uid == 0 and not details.st_mode & 0o022,
+                'Runtime artifact is not immutable to the account')
+        with artifact.open('rb') as stream:
+            require(hashlib.file_digest(stream, 'sha256').hexdigest() == digest, 'Installed runtime artifact hash mismatch')
+    report['verified_artifact_count'] = len(manifest)
+    policy_path = pathlib.Path('/opt/bdb-terminal/user-unit-policy.json')
+    policy_stat = policy_path.lstat()
+    require(stat.S_ISREG(policy_stat.st_mode) and policy_stat.st_uid == 0 and not policy_stat.st_mode & 0o022,
+            'Unexpected active-unit policy ownership')
+    unit_policy = json.loads(policy_path.read_text())
+    active = json.loads(run(['systemctl', '--user', 'list-units', '--state=active,activating', '--all', '--no-pager', '--output=json']).stdout)
+    report['active_units_before_engine'] = [item['unit'] for item in active]
+    require(all(item['unit'] in unit_policy['active_before_engine'] for item in active),
+            'Unexpected active user unit; engine startup refused')
+    # The user unit and every subprocess inherit the already verified capped slice.
+    run(['systemctl', '--user', 'start', 'docker.service'], timeout=55)
+    report['engine_started'] = True
+    info = json.loads(docker('info', '--format', '{{json .}}'))
+    require(info.get('ServerVersion') == '29.10.1', 'Pinned engine version mismatch')
+    require(any('rootless' in value for value in info.get('SecurityOptions', [])), 'Engine is not rootless')
+    require(info.get('CgroupVersion') == '2' and info.get('CgroupDriver') == 'systemd', 'Unsupported cgroup integration')
+    require(all(info.get(key) is True for key in ['MemoryLimit', 'SwapLimit', 'CpuCfsQuota', 'PidsLimit']),
+            'Engine reports missing resource-controller support')
+    require('bdb-runsc' in info.get('Runtimes', {}), 'Pinned runtime is not registered with the engine')
+    require(not docker('ps', '-aq').strip(), 'Dedicated engine unexpectedly contains containers')
+    require(not docker('image', 'ls', '-q').strip(), 'Engine-only probe refuses a pre-existing image store')
+    report['engine'] = {key: info.get(key) for key in ['ServerVersion', 'CgroupVersion', 'CgroupDriver',
+                         'SecurityOptions', 'MemoryLimit', 'SwapLimit', 'CpuCfsQuota', 'PidsLimit', 'Warnings']}
+    processes = []
+    helpers = []
+    for proc in pathlib.Path('/proc').glob('[0-9]*'):
+        try:
+            if proc.stat().st_uid != USER.pw_uid:
+                continue
+            group = (proc/'cgroup').read_text().strip()
+            require(f'/user-{USER.pw_uid}.slice/' in group, 'A runtime-account process escaped the parent budget')
+            processes.append({'pid': int(proc.name), 'cgroup': group})
+            exe = os.readlink(proc/'exe')
+            if exe == '/usr/bin/rootlesskit':
+                helpers.append({'pid': int(proc.name), 'executable': exe,
+                                'apparmor_label': (proc/'attr/current').read_text().strip()})
+        except FileNotFoundError:
+            continue
+        except PermissionError:
+            # RootlessKit's same-account processes should be inspectable; never ignore missing evidence.
+            raise RuntimeError('Cannot inspect an added process; administrator verification is required')
+    require(helpers and all(item['apparmor_label'].startswith('rootlesskit ') for item in helpers),
+            'Daemon-launched helper canonical path/profile not observed')
+    report['helpers'] = helpers
+    report['processes_in_parent'] = processes
+    report['observed_engine_only'] = {key: (base/key).read_text().strip()
+                                     for key in ['memory.current', 'memory.peak', 'pids.current', 'cpu.stat']}
+    report['runtime_registered_not_executed'] = True
+    report['engine_ready'] = True
+    report['remaining'] = ['actual gVisor/container cgroups, mounts and syscall boundary',
+                           'namespace packet-path isolation', 'real Cowrie/gateway integration',
+                           'three-session resource/load and proxy verification']
+except Exception as error:
+    report['blocker'] = str(error)[:2000]
+    try:
+        report['engine_unit_failure'] = run(['systemctl', '--user', 'show', 'docker.service',
+                                            '--property=ActiveState,SubState,Result,ExecMainStatus'], timeout=5).stdout[:2000]
+    except Exception:
+        report['engine_unit_failure'] = 'unavailable'
+finally:
+    try:
+        run(['systemctl', '--user', 'stop', 'docker.service'], timeout=20)
+        stopped = subprocess.run(['systemctl', '--user', 'is-active', '--quiet', 'docker.service'], env=env,
+                                 capture_output=True, timeout=5).returncode != 0
+        report['engine_cleanup_verified'] = stopped
+        if not stopped:
+            report['engine_ready'] = False
+            report['blocker'] = 'Dedicated engine did not stop; administrator cleanup required'
+    except Exception:
+        report['engine_cleanup_verified'] = False
+        report['engine_ready'] = False
+        report['blocker'] = 'Dedicated engine cleanup failed; administrator cleanup required'
+    target = HOME/('engine-preflight.'+generation+'.json')
+    temporary = HOME/('engine-preflight.'+generation+'.tmp')
+    fd = os.open(temporary, os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w') as stream:
+        stream.write(json.dumps(report, indent=2)+'\n')
+    os.replace(temporary, target)

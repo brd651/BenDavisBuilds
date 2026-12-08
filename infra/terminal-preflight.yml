@@ -6,23 +6,12 @@
   vars:
     terminal_private_report: ''
   pre_tasks:
-    - name: Require a private controller report path outside Git
-      ansible.builtin.assert:
-        that:
-          - terminal_private_report is match('^/')
-          - "not terminal_private_report.startswith((playbook_dir | dirname) + '/')"
-    - name: Inspect private controller report directory without following symlinks
-      ansible.builtin.stat:
-        path: '{{ terminal_private_report | dirname }}'
-        follow: false
+    - name: Verify the canonical private controller report path and all ancestors
+      ansible.builtin.command:
+        argv: [python3, '{{ playbook_dir }}/../scripts/terminal/check-private-report.py', '{{ terminal_private_report }}']
       delegate_to: localhost
       become: false
-      register: terminal_report_dir
-    - name: Require an existing real private report directory
-      ansible.builtin.assert:
-        that:
-          - terminal_report_dir.stat.isdir | default(false)
-          - not (terminal_report_dir.stat.islnk | default(false))
+      changed_when: false
   tasks:
     - name: Install no-op namespace evidence payload
       ansible.builtin.copy:

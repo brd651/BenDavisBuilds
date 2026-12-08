@@ -1,0 +1,15 @@
+{
+  "managed_units": ["docker.service", "stack.service", "engine-preflight.service"],
+  "masks": [
+    "pk-debconf-helper.socket", "gpg-agent-ssh.socket", "gpg-agent-extra.socket",
+    "gpg-agent-browser.socket", "gpg-agent.socket", "keyboxd.socket",
+    "snapd.session-agent.socket", "ssh-agent.socket", "dirmngr.socket",
+    "launchpadlib-cache-clean.timer", "xdg-user-dirs.service", "ssh-agent.service"
+  ],
+  "active_before_engine": [
+    "-.slice", "app.slice", "background.slice", "session.slice", "init.scope",
+    "basic.target", "default.target", "paths.target", "sockets.target", "timers.target",
+    "dbus.socket", "dbus.service", "dbus-broker.service", "systemd-ask-password.socket",
+    "engine-preflight.service"
+  ]
+}

@@ -24,6 +24,13 @@
           - terminal_report_dir.stat.isdir | default(false)
           - not (terminal_report_dir.stat.islnk | default(false))
   tasks:
+    - name: Install no-op namespace evidence payload
+      ansible.builtin.copy:
+        src: ../scripts/terminal/namespace-evidence.py
+        dest: /opt/bdb-terminal/namespace-evidence.py
+        owner: root
+        group: root
+        mode: '0644'
     - name: Install reviewed prerequisite probe in the dedicated root-owned directory
       ansible.builtin.copy:
         src: ../scripts/terminal/namespace-preflight.py
@@ -38,7 +45,7 @@
       changed_when: true
     - name: Save actual evidence privately on the controller
       ansible.builtin.copy:
-        content: '{{ terminal_probe.stdout }}\n'
+        content: "{{ terminal_probe.stdout }}\n"
         dest: '{{ terminal_private_report }}'
         mode: '0600'
       delegate_to: localhost

@@ -15,7 +15,8 @@
   },
   "rootless_extras": {
     "url": "https://download.docker.com/linux/static/stable/x86_64/docker-rootless-extras-29.10.1.tgz",
-    "sha256": "11eb5fa9a88e5971e71713aa277dbd916b7d368c6625844cacffa1c42b8df60c"
+    "sha256": "11eb5fa9a88e5971e71713aa277dbd916b7d368c6625844cacffa1c42b8df60c",
+    "rootlesskit_sha256": "9a7693963bf3f3e8b77a6077ede843f7b6d77a5cad2d6cf35da116731d440aeb"
   },
   "gvisor": {
     "version": "release-20261130.0",

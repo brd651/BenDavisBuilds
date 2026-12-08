@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Privileged, bounded rootless prerequisite probe. Never starts Docker or admission."""
-import json, os, pathlib, pwd, subprocess
+import json, os, pathlib, pwd, subprocess, time
 
 if os.geteuid() != 0:
     raise SystemExit('Run through the reviewed administrator Ansible flow')
@@ -75,12 +75,28 @@ try:
                'systemd-run', '--user', '--wait', '--pipe', '--collect',
                '--unit=bdb-namespace-preflight', '--property=MemoryMax=64M',
                '--property=TasksMax=32', '--property=RuntimeMaxSec=12',
-               '/opt/bdb-terminal/bin/rootlesskit', '--net=none',
-               f'--state-dir=/run/user/{uid}/bdb-namespace-preflight', '/usr/bin/true']
+               '/usr/bin/rootlesskit', '--net=none',
+               f'--state-dir=/run/user/{uid}/bdb-namespace-preflight',
+               '/usr/bin/python3', '-I', '/opt/bdb-terminal/namespace-evidence.py']
+    started = int(time.time())
+    host_user_ns = os.readlink('/proc/self/ns/user')
     result = subprocess.run(command, capture_output=True, text=True, timeout=20)
     report['rootless_namespace_probe'] = {'exit_code': result.returncode,
                                         'output': (result.stdout+result.stderr)[-6000:]}
-    report['namespace_ready'] = result.returncode == 0
+    report['namespace_ready'] = False
+    if result.returncode == 0:
+        evidence = json.loads(result.stdout)
+        report['namespace_evidence'] = evidence
+        require_label = 'rootlesskit' in (evidence.get('helper_apparmor_label') or evidence.get('apparmor_label', ''))
+        report['namespace_ready'] = (evidence.get('version') == 1 and evidence.get('uid') == 0 and
+                                     evidence.get('user_namespace') != host_user_ns and require_label)
+        if not report['namespace_ready']:
+            report['blocker'] = 'Namespace/helper label evidence did not match the expected vendor-policy execution'
+    audit = subprocess.run(['journalctl', '-k', '--since', f'@{started}', '--no-pager', '-o', 'cat',
+                            '--grep=apparmor=.+DENIED.+(rootlesskit|userns_create)', '-n', '20'],
+                           capture_output=True, text=True, timeout=5)
+    report['relevant_kernel_denials'] = audit.stdout[-6000:]
+
     if result.returncode != 0:
         report['blocker'] = 'RootlessKit namespace probe failed; inspect helper AppArmor policy and namespace prerequisites. Do not weaken host policy.'
     report['observed_memory_bytes'] = int((group/'memory.current').read_text())

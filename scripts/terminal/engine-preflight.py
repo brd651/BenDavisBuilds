@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bounded dedicated-engine check. Never pulls images, runs containers, or admits visitors."""
-import hashlib, json, os, pathlib, pwd, re, stat, subprocess
+import hashlib, json, os, pathlib, pwd, re, shlex, stat, subprocess
 
 HOME = pathlib.Path('/var/lib/bdb-terminal')
 USER = pwd.getpwnam('bdb-terminal')
@@ -36,17 +36,22 @@ def observed_kernel_units(candidates):
         return set()
     # Names includes systemd's aliases for the same observed device or swap.
     output = run(['systemctl', '--user', 'show', '--all',
-                  '--property=Names,FragmentPath,SourcePath,DropInPaths',
+                  '--property=Names,FragmentPath,SourcePath,DropInPaths,Where',
                   '--', *candidates]).stdout
+    mountpoints = {
+        re.sub(r'\\([0-7]{3})', lambda match: chr(int(match[1], 8)), line.split()[4])
+        for line in pathlib.Path('/proc/self/mountinfo').read_text().splitlines()
+    }
     observed = set()
     for block in output.strip().split('\n\n'):
         fields = dict(line.split('=', 1) for line in block.splitlines() if '=' in line)
         if fields.get('FragmentPath') != '' or fields.get('DropInPaths') != '':
             continue
         source = fields.get('SourcePath')
-        for name in fields.get('Names', '').split():
+        for name in shlex.split(fields.get('Names', '')):
             if (name.endswith(('.device', '.swap')) and source == '') or (
-                name.endswith('.mount') and source == '/proc/self/mountinfo'
+                name.endswith('.mount') and source in {'', '/proc/self/mountinfo'}
+                and fields.get('Where') in mountpoints
             ):
                 observed.add(name)
     return observed.intersection(candidates)

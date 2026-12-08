@@ -3,6 +3,8 @@ Description=Dedicated rootless Builder Docker engine
 [Service]
 LimitCORE=0
 Type=notify
+# RootlessKit is the main process; its dockerd child reports readiness.
+NotifyAccess=all
 Environment=PATH=/opt/bdb-terminal/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Environment=DOCKERD_ROOTLESS_ROOTLESSKIT_NET=slirp4netns
 Environment=DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=builtin

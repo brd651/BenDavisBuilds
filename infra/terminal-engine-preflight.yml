@@ -104,6 +104,13 @@
         owner: root
         group: root
         mode: '0755'
+    - name: Install bounded startup capture helper
+      ansible.builtin.copy:
+        src: ../scripts/terminal/engine-startup-capture.py
+        dest: /opt/bdb-terminal/engine-startup-capture.py
+        owner: root
+        group: root
+        mode: '0755'
     - name: Reconcile only the dedicated engine configuration and unit
       ansible.builtin.copy:
         src: 'terminal/{{ item.src }}'
@@ -123,6 +130,13 @@
         mode: '0600'
     - name: Run one scoped diagnostic and always stop the manager afterward
       block:
+        - name: Use bounded capture only for this diagnostic engine run
+          ansible.builtin.copy:
+            content: "{{ (lookup('file', playbook_dir + '/terminal/docker.service') | replace('[Service]', '[Service]\nEnvironment=BDB_ENGINE_PREFLIGHT_GENERATION=' + terminal_engine_generation) | replace('ExecStart=/opt/bdb-terminal/bin/dockerd-rootless.sh --config-file=/var/lib/bdb-terminal/.config/docker/daemon.json', 'ExecStart=/usr/bin/python3 /opt/bdb-terminal/engine-startup-capture.py')) + '\n' }}"
+            dest: /var/lib/bdb-terminal/.config/systemd/user/docker.service
+            owner: bdb-terminal
+            group: bdb-terminal
+            mode: '0600'
         - name: Start only the dedicated capped user manager
           ansible.builtin.systemd_service:
             name: 'user@{{ terminal_runtime_uid }}.service'
@@ -152,6 +166,13 @@
           ansible.builtin.systemd_service:
             name: 'user@{{ terminal_runtime_uid }}.service'
             state: stopped
+        - name: Restore the dedicated engine unit's normal logging
+          ansible.builtin.copy:
+            src: terminal/docker.service
+            dest: /var/lib/bdb-terminal/.config/systemd/user/docker.service
+            owner: bdb-terminal
+            group: bdb-terminal
+            mode: '0600'
     - name: Verify generated evidence is a bounded regular private file
       ansible.builtin.stat:
         path: '/var/lib/bdb-terminal/engine-preflight.{{ terminal_engine_generation }}.json'
@@ -169,6 +190,7 @@
       ansible.builtin.slurp:
         src: /var/lib/bdb-terminal/engine-preflight.{{ terminal_engine_generation }}.json
       register: terminal_engine_report
+      no_log: true
     - name: Require this exact diagnostic generation
       ansible.builtin.assert:
         that:
@@ -180,9 +202,10 @@
         mode: '0600'
       delegate_to: localhost
       become: false
+      no_log: true
     - name: Report engine prerequisite result without claiming container acceptance
       ansible.builtin.debug:
-        msg: '{{ terminal_engine_report.content | b64decode | from_json }}'
+        msg: "{{ (terminal_engine_report.content | b64decode | from_json) | dict2items | rejectattr('key', 'equalto', 'startup_output') | items2dict }}"
     - name: Remove only this verified generated server report after private retrieval
       ansible.builtin.file:
         path: '/var/lib/bdb-terminal/engine-preflight.{{ terminal_engine_generation }}.json'

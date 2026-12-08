@@ -160,6 +160,18 @@ finally:
         report['engine_cleanup_verified'] = False
         report['engine_ready'] = False
         report['blocker'] = 'Dedicated engine cleanup failed; administrator cleanup required'
+    try:
+        log = pathlib.Path(env['XDG_RUNTIME_DIR'])/f'bdb-engine-startup.{generation}.log'
+        fd = os.open(log, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, 'rb') as stream:
+            metadata = os.fstat(stream.fileno())
+            if stat.S_ISREG(metadata.st_mode) and metadata.st_uid == USER.pw_uid:
+                report['startup_output'] = stream.read(8192).decode(errors='replace')
+                log.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError:
+        report['startup_output'] = 'Private startup output could not be read safely'
     target = HOME/('engine-preflight.'+generation+'.json')
     temporary = HOME/('engine-preflight.'+generation+'.tmp')
     fd = os.open(temporary, os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW, 0o600)

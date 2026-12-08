@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only administrator gate for Ubuntu's existing RootlessKit helper policy."""
+"""Validate the vendor helper; optionally repair one fully verified partial-install group."""
 import grp, hashlib, json, os, pathlib, pwd, re, stat, subprocess, sys
 
 
@@ -16,7 +16,10 @@ def regular_root_file(path):
 
 
 require(os.geteuid() == 0, 'Administrator execution required')
-require(len(sys.argv) == 2 and re.fullmatch('[0-9a-f]{64}', sys.argv[1]), 'Expected a pinned helper SHA256')
+require(len(sys.argv) in [2, 3] and re.fullmatch('[0-9a-f]{64}', sys.argv[1]), 'Expected a pinned helper SHA256')
+repair_root_group = len(sys.argv) == 3
+require(not repair_root_group or sys.argv[2] == '--repair-root-group', 'Unknown helper operation')
+repaired_root_group = False
 expected = sys.argv[1]
 account = pwd.getpwnam('bdb-terminal')
 require(account.pw_uid != 0 and account.pw_dir == '/var/lib/bdb-terminal' and
@@ -68,15 +71,27 @@ if canonical.exists() or canonical.is_symlink():
     details = regular_root_file(canonical)
     regular_root_file(marker)
     require(json.loads(marker.read_text()) == {'sha256': expected, 'path': str(canonical)}, 'Unowned existing helper; refusing replacement')
-    require(details.st_gid == account.pw_gid and stat.S_IMODE(details.st_mode) == 0o750 and
-            hashlib.sha256(canonical.read_bytes()).hexdigest() == expected, 'Existing managed helper changed')
+    require(stat.S_IMODE(details.st_mode) == 0o750, 'Existing managed helper mode changed')
+    require(hashlib.sha256(canonical.read_bytes()).hexdigest() == expected, 'Existing managed helper checksum changed')
 else:
     require(not marker.exists() and not marker.is_symlink(), 'Incomplete managed-helper state needs operator inspection')
 alias = pathlib.Path('/opt/bdb-terminal/bin/docker-rootlesskit')
 if alias.exists() or alias.is_symlink():
     require(alias.is_symlink() and alias.lstat().st_uid == 0 and os.readlink(alias) == str(canonical),
             'Refuse an existing unowned private helper alias')
+# The old symlink task followed its target and changed only its group to root.
+# Restore that stricter partial-install state only after every identity, policy,
+# inactivity, marker, checksum, mode, parent-path and alias check above has passed.
+if canonical.exists():
+    details = canonical.lstat()
+    if details.st_gid != account.pw_gid:
+        require(repair_root_group and details.st_gid == 0 and alias.is_symlink(),
+                'Existing managed helper group changed; no approved recovery applies')
+        os.chown(canonical, 0, account.pw_gid, follow_symlinks=False)
+        repaired_root_group = True
+    require(canonical.lstat().st_gid == account.pw_gid, 'Managed helper group verification failed')
 print(json.dumps({'vendor_profile': 'rootlesskit', 'vendor_profile_mode': 'unconfined',
                   'vendor_profile_package_verified': True, 'vendor_profile_loaded': True,
                   'helper_sha256': expected, 'namespace_restriction_enabled': True,
-                  'application_containers_started': False, 'private_group_verified': True}))
+                  'application_containers_started': False, 'private_group_verified': True,
+                  'repaired_root_group': repaired_root_group}))

@@ -13,11 +13,11 @@
         owner: root
         group: root
         mode: '0755'
-    - name: Require package-verified already-loaded vendor policy and no existing unowned helper
+    - name: Validate vendor policy and recover only the verified partial-install group change
       ansible.builtin.command:
-        argv: [/usr/bin/python3, /opt/bdb-terminal/helper-policy-check.py, '{{ terminal_rootlesskit_sha256 }}']
+        argv: [/usr/bin/python3, /opt/bdb-terminal/helper-policy-check.py, '{{ terminal_rootlesskit_sha256 }}', --repair-root-group]
       register: terminal_helper_check
-      changed_when: false
+      changed_when: terminal_helper_check.rc == 0 and (terminal_helper_check.stdout | from_json).repaired_root_group
     - name: Install the exact pinned helper at the vendor policy attachment path
       ansible.builtin.copy:
         src: /opt/bdb-terminal/bin/rootlesskit
@@ -41,6 +41,7 @@
         owner: root
         group: root
         force: false
+        follow: false
     - name: Verify managed helper identity again before the namespace probe
       ansible.builtin.command:
         argv: [/usr/bin/python3, /opt/bdb-terminal/helper-policy-check.py, '{{ terminal_rootlesskit_sha256 }}']

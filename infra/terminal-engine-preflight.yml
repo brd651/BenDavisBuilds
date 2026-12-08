@@ -1,13 +1,41 @@
 ---
-- name: Verify the dedicated rootless engine without containers or public admission
+- name: Verify the dedicated rootless engine with an optional networkless runsc probe
   hosts: website
   become: true
   gather_facts: false
   vars:
     terminal_private_report: ''
     terminal_artifacts: ''
+    terminal_probe_archive: ''
+    terminal_probe_sha256: ''
+    terminal_probe_ids: {}
     terminal_rootlesskit_sha256: "{{ (lookup('file', playbook_dir + '/terminal/pins.json') | from_json).rootless_extras.rootlesskit_sha256 }}"
   pre_tasks:
+    - name: Validate explicit smoke archive identity
+      ansible.builtin.assert:
+        that:
+          - terminal_probe_sha256 is match('^[0-9a-f]{64}$')
+          - terminal_probe_archive is match('^/')
+          - terminal_probe_ids.cowrie_image is match('^sha256:[0-9a-f]{64}$')
+          - terminal_probe_ids.gateway_image is match('^sha256:[0-9a-f]{64}$')
+          - terminal_probe_ids.cowrie_image != terminal_probe_ids.gateway_image
+      when: terminal_probe_archive | length > 0 or terminal_probe_sha256 | length > 0
+    - name: Verify local archive digest before transfer
+      ansible.builtin.stat:
+        path: '{{ terminal_probe_archive }}'
+        follow: false
+        checksum_algorithm: sha256
+      delegate_to: localhost
+      become: false
+      register: terminal_probe_local
+      when: terminal_probe_archive | length > 0
+    - name: Require a bounded regular archive with the expected checksum
+      ansible.builtin.assert:
+        that:
+          - terminal_probe_local.stat.isreg | default(false)
+          - terminal_probe_local.stat.size <= 104857600
+          - terminal_probe_local.stat.checksum == terminal_probe_sha256
+      when: terminal_probe_archive | length > 0
     - name: Verify the canonical private controller report path and all ancestors
       ansible.builtin.command:
         argv: [python3, '{{ playbook_dir }}/../scripts/terminal/check-private-report.py', '{{ terminal_private_report }}']
@@ -104,6 +132,14 @@
         owner: root
         group: root
         mode: '0755'
+    - name: Install optional networkless runsc diagnostic
+      ansible.builtin.copy:
+        src: ../scripts/terminal/runsc_smoke.py
+        dest: /opt/bdb-terminal/runsc_smoke.py
+        owner: root
+        group: root
+        mode: '0644'
+      when: terminal_probe_archive | length > 0
     - name: Install bounded startup capture helper
       ansible.builtin.copy:
         src: ../scripts/terminal/engine-startup-capture.py
@@ -130,6 +166,15 @@
         mode: '0600'
     - name: Run one scoped diagnostic and always stop the manager afterward
       block:
+        - name: Stage the selected archive for this probe only
+          ansible.builtin.copy:
+            src: '{{ terminal_probe_archive }}'
+            dest: '/var/lib/bdb-terminal/runsc-probe.{{ terminal_engine_generation }}.tar'
+            owner: root
+            group: bdb-terminal
+            mode: '0640'
+            force: false
+          when: terminal_probe_archive | length > 0
         - name: Use bounded capture only for this diagnostic engine run
           ansible.builtin.copy:
             content: "{{ (lookup('file', playbook_dir + '/terminal/docker.service') | replace('[Service]', '[Service]\nEnvironment=BDB_ENGINE_PREFLIGHT_GENERATION=' + terminal_engine_generation) | replace('ExecStart=/opt/bdb-terminal/bin/dockerd-rootless.sh --config-file=/var/lib/bdb-terminal/.config/docker/daemon.json', 'ExecStart=/usr/bin/python3 /opt/bdb-terminal/engine-startup-capture.py')) + '\n' }}"
@@ -141,6 +186,7 @@
           ansible.builtin.systemd_service:
             name: 'user@{{ terminal_runtime_uid }}.service'
             state: started
+          register: terminal_probe_manager
         - name: Submit operator diagnostic without leaving a long-running user client outside the budget
           ansible.builtin.command:
             argv:
@@ -159,7 +205,7 @@
           changed_when: true
         - name: Verify actual runtime processes from the administrator side
           ansible.builtin.command:
-            argv: [/usr/bin/python3, '-', '{{ terminal_engine_generation }}']
+            argv: "{{ ['/usr/bin/python3', '-', terminal_engine_generation] + (['--runsc-probe'] if terminal_probe_archive else []) }}"
             stdin: "{{ lookup('file', playbook_dir + '/../scripts/terminal/audit-engine-processes.py') }}"
           register: terminal_process_audit
           changed_when: false
@@ -167,19 +213,44 @@
         - name: Wait for bounded private diagnostic result
           ansible.builtin.wait_for:
             path: /var/lib/bdb-terminal/engine-preflight.{{ terminal_engine_generation }}.json
-            timeout: 100
+            timeout: "{{ 520 if terminal_probe_archive else 100 }}"
       always:
-        - name: Stop the dedicated manager and all its runtime units
-          ansible.builtin.systemd_service:
-            name: 'user@{{ terminal_runtime_uid }}.service'
-            state: stopped
-        - name: Restore the dedicated engine unit's normal logging
-          ansible.builtin.copy:
-            src: terminal/docker.service
-            dest: /var/lib/bdb-terminal/.config/systemd/user/docker.service
-            owner: bdb-terminal
-            group: bdb-terminal
-            mode: '0600'
+        - name: Finish probe cleanup before shutting down its manager
+          block:
+            - name: Wait for the worker and its stop hooks
+              ansible.builtin.command:
+                argv:
+                  - /usr/bin/timeout
+                  - 115s
+                  - runuser
+                  - -u
+                  - bdb-terminal
+                  - --
+                  - env
+                  - 'XDG_RUNTIME_DIR=/run/user/{{ terminal_runtime_uid }}'
+                  - 'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{{ terminal_runtime_uid }}/bus'
+                  - systemctl
+                  - --user
+                  - stop
+                  - engine-preflight.service
+              changed_when: false
+              when: terminal_probe_archive | length > 0 and terminal_probe_manager is defined and terminal_probe_manager is succeeded
+          always:
+            - name: Stop the dedicated manager and all its runtime units
+              ansible.builtin.systemd_service:
+                name: 'user@{{ terminal_runtime_uid }}.service'
+                state: stopped
+            - name: Restore the dedicated engine unit's normal logging
+              ansible.builtin.copy:
+                src: terminal/docker.service
+                dest: /var/lib/bdb-terminal/.config/systemd/user/docker.service
+                owner: bdb-terminal
+                group: bdb-terminal
+                mode: '0600'
+            - name: Remove the generation-specific archive after the scoped run
+              ansible.builtin.command:
+                argv: [/usr/bin/rm, -f, '--', '/var/lib/bdb-terminal/runsc-probe.{{ terminal_engine_generation }}.tar']
+              when: terminal_probe_archive | length > 0
     - name: Verify generated evidence is a bounded regular private file
       ansible.builtin.stat:
         path: '/var/lib/bdb-terminal/engine-preflight.{{ terminal_engine_generation }}.json'

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded dedicated-engine check. Never pulls images, runs containers, or admits visitors."""
+"""Bounded dedicated-engine check with an optional networkless runsc probe."""
 import hashlib, json, os, pathlib, pwd, re, shlex, stat, subprocess, time
 
 HOME = pathlib.Path('/var/lib/bdb-terminal')
@@ -57,6 +57,7 @@ def observed_kernel_units(candidates):
     return observed.intersection(candidates)
 
 
+smoke = None
 try:
     base = pathlib.Path(f'/sys/fs/cgroup/user.slice/user-{USER.pw_uid}.slice')
     expected = {'memory.max': '536870912', 'memory.high': '402653184', 'memory.swap.max': '0',
@@ -114,9 +115,18 @@ try:
     report['observed_engine_only'] = {key: (base/key).read_text().strip()
                                      for key in ['memory.current', 'memory.peak', 'pids.current', 'cpu.stat']}
     report['runtime_registered_not_executed'] = True
+    if env.get('BDB_PROBE_ARCHIVE_SHA256'):
+        from runsc_smoke import RunscSmoke
+        smoke = RunscSmoke(generation, env)
+        report['runtime_probe'] = smoke.start()
+        report['runtime_registered_not_executed'] = False
     audit_ready = pathlib.Path(env['XDG_RUNTIME_DIR'])/f'bdb-engine-audit.{generation}'
-    fd = os.open(audit_ready, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-    os.close(fd)
+    audit_pending = audit_ready.with_suffix('.pending.' + generation)
+    probe_pid = smoke.container_pid() if smoke else ''
+    fd = os.open(audit_pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w') as marker:
+        marker.write(str(probe_pid))
+    os.replace(audit_pending, audit_ready)
     try:
         # Ansible's administrator process observes the live daemon while it is capped.
         time.sleep(20)
@@ -134,14 +144,29 @@ except Exception as error:
     except Exception:
         report['engine_unit_failure'] = 'unavailable'
 finally:
+    deferred_cleanup = False
+    if smoke:
+        try:
+            smoke.cleanup()
+            report['runtime_probe_cleanup_verified'] = True
+        except Exception as error:
+            deferred_cleanup = True
+            report['runtime_probe_cleanup_verified'] = False
+            report['engine_checks_passed'] = False
+            report['cleanup_blocker'] = str(error)[:2000]
     try:
-        run(['systemctl', '--user', 'stop', 'docker.service'], timeout=20)
-        stopped = subprocess.run(['systemctl', '--user', 'is-active', '--quiet', 'docker.service'], env=env,
-                                 capture_output=True, timeout=5).returncode != 0
+        # Leave the API available for ExecStopPost's independent cleanup attempt.
+        if not deferred_cleanup:
+            run(['systemctl', '--user', 'stop', 'docker.service'], timeout=20)
+        stopped = not deferred_cleanup and subprocess.run(
+            ['systemctl', '--user', 'is-active', '--quiet', 'docker.service'], env=env,
+            capture_output=True, timeout=5).returncode != 0
         report['engine_cleanup_verified'] = stopped
         if not stopped:
             report['engine_ready'] = False
-            report['blocker'] = 'Dedicated engine did not stop; administrator cleanup required'
+            report['blocker'] = ('Probe cleanup deferred to systemd stop hook; empty store not verified'
+                                 if deferred_cleanup else
+                                 'Dedicated engine did not stop; administrator cleanup required')
     except Exception:
         report['engine_cleanup_verified'] = False
         report['engine_ready'] = False

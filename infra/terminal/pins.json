@@ -25,6 +25,6 @@
   "application_images": {
     "cowrie": null,
     "gateway": null,
-    "note": "Must record built immutable image IDs/digests after a successful offline build; not yet built."
+    "note": "Resolved immutable image IDs/digests belong in private build evidence and the reviewed operator stack configuration; never infer them from these sanitized null examples."
   }
 }

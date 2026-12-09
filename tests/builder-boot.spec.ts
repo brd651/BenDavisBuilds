@@ -5,10 +5,11 @@ async function run(page:Page,value:string){await input(page).fill(value);await i
 async function ready(page:Page){await expect(page.locator('.workspace')).toHaveAttribute('data-boot-state','ready');}
 test.beforeEach(async({page})=>{await page.route('**/api/visitor-context.json',r=>r.fulfill({json:unavailable,headers:{'Cache-Control':'no-store'}}));});
 
-test('complete boot checks the workspace, reports real protocol and only stores completion',async({page})=>{
+test('complete boot reports real protocol, clears, and plays again on reload',async({page})=>{
  const now=Date.now();
  await page.clock.install({time:now});
  await page.clock.pauseAt(now+1000);
+ await page.addInitScript(()=>sessionStorage.setItem('built-signal-builder-boot-complete','1'));
  let calls=0;page.on('request',r=>{if(r.url().endsWith('/api/visitor-context.json'))calls++;});
  await page.goto('/builder/');await expect(page.getByRole('button',{name:'Skip boot'})).toBeVisible();
  await page.clock.runFor(1000);
@@ -27,11 +28,10 @@ test('complete boot checks the workspace, reports real protocol and only stores 
  await page.clock.runFor(500);
  await ready(page);await expect(log).toHaveCount(0);
  await expect(page.locator('.avatar-ascii')).toHaveCount(1);expect(calls).toBe(1);
- expect(await page.evaluate(()=>sessionStorage.getItem('built-signal-builder-boot-complete'))).toBe('1');
- await page.reload();await expect(input(page)).toBeVisible();await expect(page.locator('.boot-output')).toHaveCount(0);await expect(page.locator('.avatar-ascii')).toHaveCount(1);
+ await page.reload();await expect(input(page)).toBeVisible();await expect(log).toContainText('Starting Builder environment');
+ await page.clock.runFor(3700);await ready(page);await expect(log).toHaveCount(0);await expect(page.locator('.avatar-ascii')).toHaveCount(1);
 });
 test('typing skips immediately and old work cannot erase early input',async({page})=>{
- await page.goto('/builder/page/');await page.evaluate(()=>sessionStorage.removeItem('built-signal-builder-boot-complete'));
  await page.goto('/builder/');await expect(page.locator('.workspace')).toHaveAttribute('data-boot-state','presenting');await input(page).press('e');await expect(page.locator('.workspace')).toHaveAttribute('data-boot-state','skipped');await expect(input(page)).toHaveValue('e');
  await input(page).pressSequentially('cho early');await input(page).press('Enter');await expect(page.locator('.pane-output')).toContainText('early');
  await expect(page.locator('.avatar-ascii')).toHaveCount(1);await expect(page.locator('.boot-output')).toHaveCount(0);await expect(input(page)).toBeFocused();
@@ -44,8 +44,9 @@ test('explicit button skip and blocked storage remain usable',async({page})=>{
  await page.addInitScript(()=>{Storage.prototype.getItem=function(){throw new Error('blocked');};Storage.prototype.setItem=function(){throw new Error('blocked');};});
  await page.goto('/builder/');await page.getByRole('button',{name:'Skip boot'}).click();await expect(input(page)).toBeFocused();await run(page,'whoami');await expect(page.locator('.pane-output')).toContainText('Ben Davis. Networking, security, and hands-on systems work.');
 });
-test('reduced motion is immediate and plain mode does not initialize boot or visitor lookup',async({page})=>{
- await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/builder/');await ready(page);await expect(page.getByRole('button',{name:'Skip boot'})).toBeHidden();await expect(page.locator('.boot-scanning')).toHaveCount(0);await expect(page.locator('.workspace')).not.toHaveClass(/arriving/);
+test('reduced motion keeps boot messages without the arrival animation',async({page})=>{
+ await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/builder/');await expect(page.locator('.boot-output')).toContainText('Starting Builder environment');await expect(page.locator('.workspace')).not.toHaveClass(/arriving/);
+ await page.getByRole('button',{name:'Skip boot'}).click();await expect(page.locator('.boot-output')).toHaveCount(0);
  await page.goto('/builder/page/');await expect(page.locator('.command-input')).toHaveCount(0);await expect(page.locator('.boot-output')).toHaveCount(0);await expect(page.locator('.site-header')).toBeVisible();
 });
 test('boot replay and reset affect only their own pane; primary help stays concise',async({page})=>{
@@ -58,8 +59,8 @@ test('bounded lookup failure does not block boot and explicit visitor can retry'
  await page.route('**/api/visitor-context.json',async r=>{calls++;if(calls===1){await new Promise(resolve=>setTimeout(resolve,2000));try{await r.abort();}catch{}}else await r.fulfill({json:{ip:'203.0.113.10',city:'Fixture City',region:null,country:'Fixture country',approximate:true,status:'available'},headers:{'Cache-Control':'no-store'}});});
  await page.goto('/builder/');await expect(page.locator('.boot-output')).toContainText('IP: unavailable');await ready(page);await expect(page.locator('.boot-output')).toHaveCount(0);await run(page,'visitor');await expect(page.locator('.pane-output')).toContainText('Fixture City, Fixture country');expect(calls).toBe(2);
 });
-test('navigation during boot cancels it and Back does not replay',async({page})=>{
- await page.goto('/builder/');await page.getByRole('link',{name:'View as page'}).click();await expect(page).toHaveURL('/builder/page/');await page.goBack();await expect(input(page)).toBeVisible();await expect(page.locator('.boot-output')).toHaveCount(0);await run(page,'projects');await expect(page.locator('.browser-document').getByRole('heading',{name:'Projects',exact:true})).toBeVisible();await expect(page.getByRole('link',{name:'Labs ↗'})).toBeVisible();
+test('navigation cancels the current boot and Back starts a fresh sequence',async({page})=>{
+ await page.goto('/builder/');await page.getByRole('link',{name:'View as page'}).click();await expect(page).toHaveURL('/builder/page/');await page.goBack();await expect(input(page)).toBeVisible();await expect(page.locator('.boot-output')).toContainText('Starting Builder environment');await run(page,'projects');await expect(page.locator('.browser-document').getByRole('heading',{name:'Projects',exact:true})).toBeVisible();await expect(page.getByRole('link',{name:'Labs ↗'})).toBeVisible();
 });
 
 test('typing beneath the Matrix reveal skips pending boot and keeps the draft',async({page})=>{

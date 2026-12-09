@@ -1,4 +1,4 @@
-import {createBoot,bootCompleted,bootTimings,type BootController} from './boot';
+import {createBoot,bootTimings,type BootController} from './boot';
 import {createVisitorClient,connectionLines} from './visitor';
 import {createLocalCommandProvider} from '../../lib/builder/provider';
 import {workspaceChecks,permittedRoute,workspaceHandlers} from '../../lib/builder/policy';
@@ -223,12 +223,11 @@ function initialize(){
   const media=matchMedia('(prefers-color-scheme:light)');media.addEventListener('change',()=>{try{if(localStorage.getItem('built-signal-theme')==='system')document.documentElement.dataset.theme=media.matches?'light':'dark';}catch{}},{signal});
   function startBoot(term:Term,replay=false){
     term.boot?.dispose();
-    if(!replay&&bootCompleted()){profile(term);return;}
     if(replay)void visitorClient.load(true);
     term.boot=createBoot({output:term.output,input:term.input,viewport:term.element,checks,visitor:visitorClient.snapshot,cancelVisitor:visitorClient.cancel,
       ready(follow){if(panes.get(term.id)!==term)return;profile(term,follow);announce('Builder ready.');},
       changed(state){term.element.dataset.bootState=state;if(windows.length&&currentWindow().active===term.id)root.dataset.bootState=state;if(state==='ready'||state==='skipped')root.classList.remove('arriving');if(windows.length)sync();},
-      signal,reduced:reduced.matches});
+      signal});
     term.boot.start();if(term.interacted&&!replay)term.boot.skip();
   }
   async function showVisitor(term:Term){
@@ -241,15 +240,16 @@ function initialize(){
     if(term.stop===cancel)term.stop=undefined;announce('Connection information ready.');
   }
   root.querySelector('[data-skip-boot]')!.addEventListener('click',()=>{const term=activeTerminal();term?.boot?.skip();term?.input.focus({preventScroll:true});if(term)term.element.scrollTop=term.element.scrollHeight;},{signal});
-  let initialStarted=false;
+  let initialStarted=false,arrivalRequested=false;
   function arrive(){
-    if(initialStarted)return;initialStarted=true;delete root.dataset.entranceRevealed;
-    if(!bootCompleted()&&!reduced.matches)root.classList.add('arriving');
+    arrivalRequested=true;
+    if(initialStarted||document.hidden)return;initialStarted=true;delete root.dataset.entranceRevealed;
+    if(!reduced.matches)root.classList.add('arriving');
     const term=activeTerminal();if(term){const focused=document.activeElement;if(!focused||focused===document.body||focused.id==='main'||focused===term.input)term.input.focus({preventScroll:true});startBoot(term);}
   }
   document.addEventListener('entrance:revealed',arrive,{signal,once:true});hosts.addEventListener('animationend',()=>root.classList.remove('arriving'),{signal});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)for(const pane of panes.values())if(pane.kind==='terminal'){pane.boot?.skip();pane.stop?.();}},{signal});
-  reduced.addEventListener('change',()=>{if(reduced.matches){root.classList.remove('arriving');for(const pane of panes.values())if(pane.kind==='terminal')pane.boot?.skip();}},{signal});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){for(const pane of panes.values())if(pane.kind==='terminal')pane.stop?.();}else if(arrivalRequested)arrive();},{signal});
+  reduced.addEventListener('change',()=>{if(reduced.matches)root.classList.remove('arriving');},{signal});
   signal.addEventListener('abort',()=>{provider.dispose();for(const pane of panes.values()){if(pane.kind==='terminal'){pane.boot?.dispose();pane.stop?.();}else if(pane.kind==='browser')pane.browser.dispose();else pane.dispose();}},{once:true});
   try{newWindow(true);hosts.hidden=false;root.querySelector<HTMLElement>('.session-bar')!.hidden=false;root.querySelector<HTMLElement>('.terminal-fallback')!.hidden=true;if(root.dataset.entranceRevealed==='true'||!document.querySelector('[data-entrance]'))arrive();}
   catch{life.abort();hosts.hidden=true;root.querySelector<HTMLElement>('.session-bar')!.hidden=true;root.querySelector<HTMLElement>('.terminal-fallback')!.hidden=false;}

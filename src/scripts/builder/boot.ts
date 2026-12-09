@@ -1,12 +1,8 @@
 import {connectionLines,type VisitorContext} from './visitor';
 export const bootTimings={focus:280,filesystem:510,scan:930,scanMiddle:1380,policies:1810,connection:2300,loading:2730,ready:3100,complete:3510};
-const storageKey='built-signal-builder-boot-complete';
-let memoryComplete=false;
-export function bootCompleted(){try{return sessionStorage.getItem(storageKey)==='1'||memoryComplete;}catch{return memoryComplete;}}
-function markComplete(){memoryComplete=true;try{sessionStorage.setItem(storageKey,'1');}catch{}}
 export type BootState='idle'|'presenting'|'ready'|'skipped'|'disposed';
 export type BootChecks={filesystem:boolean;registry:boolean;handlers:boolean;routes:boolean};
-export function createBoot(options:{output:HTMLElement;input:HTMLTextAreaElement;viewport:HTMLElement;checks:BootChecks;visitor:()=>VisitorContext;cancelVisitor():void;ready(follow:boolean):void;changed(state:BootState):void;signal:AbortSignal;reduced:boolean}){
+export function createBoot(options:{output:HTMLElement;input:HTMLTextAreaElement;viewport:HTMLElement;checks:BootChecks;visitor:()=>VisitorContext;cancelVisitor():void;ready(follow:boolean):void;changed(state:BootState):void;signal:AbortSignal}){
  let state:BootState='idle';const timers=new Set<ReturnType<typeof setTimeout>>();
  const block=document.createElement('div');block.className='boot-output';block.setAttribute('aria-label','Builder bootstrap');
  let follow=options.viewport.scrollHeight-options.viewport.scrollTop-options.viewport.clientHeight<16;
@@ -32,7 +28,7 @@ export function createBoot(options:{output:HTMLElement;input:HTMLTextAreaElement
  let scanner:HTMLElement|undefined;
  function clean(){for(const timer of timers)clearTimeout(timer);timers.clear();scanner?.classList.remove('boot-scanning');options.input.removeEventListener('keydown',keydown);options.input.removeEventListener('beforeinput',beforeinput);options.viewport.removeEventListener('wheel',stopFollowing);options.viewport.removeEventListener('touchstart',stopFollowing);options.viewport.removeEventListener('keydown',scrollKey);options.signal.removeEventListener('abort',dispose);}
  function transition(next:BootState){state=next;options.changed(state);}
- function finish(skipped=false){if(state!=='presenting')return;const followProfile=canFollow();clean();options.cancelVisitor();markComplete();block.remove();transition(skipped?'skipped':'ready');options.ready(followProfile);}
+ function finish(skipped=false){if(state!=='presenting')return;const followProfile=canFollow();clean();options.cancelVisitor();block.remove();transition(skipped?'skipped':'ready');options.ready(followProfile);}
  function skip(){finish(true);}
  function keydown(event:KeyboardEvent){if(event.key==='Escape'){event.preventDefault();skip();}else if(event.key.length===1&&!event.ctrlKey&&!event.metaKey&&!event.altKey)skip();}
  function beforeinput(event:InputEvent){if(event.inputType.startsWith('insert'))skip();}
@@ -40,7 +36,7 @@ export function createBoot(options:{output:HTMLElement;input:HTMLTextAreaElement
  function policyLines(){line(options.checks.handlers?'[ OK ] Permitted command handlers ready':'[INFO] Some command handlers are unavailable');line(options.checks.routes?'[ OK ] Browser-pane routes ready':'[INFO] Browser-pane routes unavailable');}
  function localLines(){line(options.checks.filesystem?'[ OK ] Virtual filesystem initialized':'[INFO] Virtual filesystem unavailable');line(options.checks.registry?'[ OK ] Command registry loaded':'[INFO] Command registry unavailable');}
  function connection(){line(`[INFO] Connection: ${location.protocol==='https:'?'HTTPS':location.protocol==='http:'?(['localhost','127.0.0.1','[::1]'].includes(location.hostname)?'HTTP (local development preview)':'HTTP'):location.protocol}`);for(const text of connectionLines(options.visitor()))line(text);}
- function dispose(){const presenting=state==='presenting';clean();if(presenting){options.cancelVisitor();markComplete();}block.remove();transition('disposed');}
+ function dispose(){const presenting=state==='presenting';clean();if(presenting){options.cancelVisitor();}block.remove();transition('disposed');}
  options.signal.addEventListener('abort',dispose,{once:true});
  return {
   get state(){return state;},get running(){return state==='presenting';},
@@ -51,7 +47,6 @@ export function createBoot(options:{output:HTMLElement;input:HTMLTextAreaElement
    options.input.addEventListener('keydown',keydown);options.input.addEventListener('beforeinput',beforeinput);
    options.viewport.addEventListener('wheel',stopFollowing,{passive:true});options.viewport.addEventListener('touchstart',stopFollowing,{passive:true});options.viewport.addEventListener('keydown',scrollKey);
    line('Ben Davis Builds / session bootstrap');
-   if(options.reduced||document.hidden){finish();return;}
    line('[BOOT] Starting Builder environment...');
    at(bootTimings.filesystem,localLines);
    at(bootTimings.scan,()=>{scanner=line('[SCAN] Checking workspace command and navigation policies...  [==       ]');scanner.classList.add('boot-scanning');});

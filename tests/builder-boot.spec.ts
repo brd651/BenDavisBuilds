@@ -6,10 +6,26 @@ async function ready(page:Page){await expect(page.locator('.workspace')).toHaveA
 test.beforeEach(async({page})=>{await page.route('**/api/visitor-context.json',r=>r.fulfill({json:unavailable,headers:{'Cache-Control':'no-store'}}));});
 
 test('complete boot checks the workspace, reports real protocol and only stores completion',async({page})=>{
+ const now=Date.now();
+ await page.clock.install({time:now});
+ await page.clock.pauseAt(now+1000);
  let calls=0;page.on('request',r=>{if(r.url().endsWith('/api/visitor-context.json'))calls++;});
  await page.goto('/builder/');await expect(page.getByRole('button',{name:'Skip boot'})).toBeVisible();
- const start=Date.now();await ready(page);expect(Date.now()-start).toBeLessThan(4000);
- const log=page.locator('.boot-output');await expect(log).toContainText('[ OK ] Virtual filesystem initialized');await expect(log).toContainText('[ OK ] Command registry loaded');await expect(log).toContainText('[ OK ] Permitted command handlers ready');await expect(log).toContainText('[ OK ] Browser-pane routes ready');await expect(log).toContainText('HTTP (local development preview)');await expect(log).toContainText('Public connection IP: unavailable');
+ await page.clock.runFor(1000);
+ const log=page.locator('.boot-output');
+ const ok=log.locator('[data-status="ok"]').first(), scan=log.locator('[data-status="scan"]');
+ await expect(ok).toHaveText('[ OK ]');await expect(scan).toHaveText('[SCAN]');
+ const color=(element:Element)=>getComputedStyle(element).color;
+ expect(await ok.evaluate(color)).not.toBe(await scan.evaluate(color));
+ await page.clock.runFor(2200);
+ await expect(log).toContainText('Public connection IP: unavailable');
+ for(const message of ['Virtual filesystem initialized','Command registry loaded','Permitted command handlers ready','Browser-pane routes ready','HTTP (local development preview)']){
+  await expect(log).toContainText(message);
+ }
+ await expect(log.locator('pre').filter({hasText:/^\[ OK \] Ready$/})).toBeVisible();
+ await expect(page.locator('.workspace')).toHaveAttribute('data-boot-state','presenting');
+ await page.clock.runFor(500);
+ await ready(page);await expect(log).toHaveCount(0);
  await expect(page.locator('.avatar-ascii')).toHaveCount(1);expect(calls).toBe(1);
  expect(await page.evaluate(()=>sessionStorage.getItem('built-signal-builder-boot-complete'))).toBe('1');
  await page.reload();await expect(input(page)).toBeVisible();await expect(page.locator('.boot-output')).toHaveCount(0);await expect(page.locator('.avatar-ascii')).toHaveCount(1);
@@ -18,7 +34,7 @@ test('typing skips immediately and old work cannot erase early input',async({pag
  await page.goto('/builder/page/');await page.evaluate(()=>sessionStorage.removeItem('built-signal-builder-boot-complete'));
  await page.goto('/builder/');await expect(page.locator('.workspace')).toHaveAttribute('data-boot-state','presenting');await input(page).press('e');await expect(page.locator('.workspace')).toHaveAttribute('data-boot-state','skipped');await expect(input(page)).toHaveValue('e');
  await input(page).pressSequentially('cho early');await input(page).press('Enter');await expect(page.locator('.pane-output')).toContainText('early');
- await page.waitForTimeout(2800);await expect(page.locator('.avatar-ascii')).toHaveCount(1);await expect(page.locator('.boot-output')).not.toContainText('[LOAD]');await expect(input(page)).toBeFocused();
+ await expect(page.locator('.avatar-ascii')).toHaveCount(1);await expect(page.locator('.boot-output')).toHaveCount(0);await expect(input(page)).toBeFocused();
 });
 test('paste and Escape hand off without losing text',async({page,context})=>{
  await context.grantPermissions(['clipboard-read','clipboard-write']);await page.goto('/builder/');await page.evaluate(()=>navigator.clipboard.writeText('echo pasted'));await input(page).press('Control+v');await expect(input(page)).toHaveValue('echo pasted');await expect(page.locator('.workspace')).toHaveAttribute('data-boot-state','skipped');await input(page).press('Enter');await expect(page.locator('.pane-output')).toContainText('pasted');
@@ -40,7 +56,7 @@ test('boot replay and reset affect only their own pane; primary help stays conci
 test('bounded lookup failure does not block boot and explicit visitor can retry',async({page})=>{
  await page.unroute('**/api/visitor-context.json');let calls=0;
  await page.route('**/api/visitor-context.json',async r=>{calls++;if(calls===1){await new Promise(resolve=>setTimeout(resolve,2000));try{await r.abort();}catch{}}else await r.fulfill({json:{ip:'203.0.113.10',city:'Fixture City',region:null,country:'Fixture country',approximate:true,status:'available'},headers:{'Cache-Control':'no-store'}});});
- await page.goto('/builder/');await ready(page);await expect(page.locator('.boot-output')).toContainText('IP: unavailable');await run(page,'visitor');await expect(page.locator('.pane-output')).toContainText('Fixture City, Fixture country');expect(calls).toBe(2);
+ await page.goto('/builder/');await expect(page.locator('.boot-output')).toContainText('IP: unavailable');await ready(page);await expect(page.locator('.boot-output')).toHaveCount(0);await run(page,'visitor');await expect(page.locator('.pane-output')).toContainText('Fixture City, Fixture country');expect(calls).toBe(2);
 });
 test('navigation during boot cancels it and Back does not replay',async({page})=>{
  await page.goto('/builder/');await page.getByRole('link',{name:'View as page'}).click();await expect(page).toHaveURL('/builder/page/');await page.goBack();await expect(input(page)).toBeVisible();await expect(page.locator('.boot-output')).toHaveCount(0);await run(page,'projects');await expect(page.locator('.browser-document').getByRole('heading',{name:'Projects',exact:true})).toBeVisible();await expect(page.getByRole('link',{name:'Labs ↗'})).toBeVisible();
@@ -56,5 +72,5 @@ test('manual scrolling during replay is not overridden by late boot lines or pro
  await page.locator('.pane-output').evaluate(output=>{const pre=document.createElement('pre');pre.textContent=Array.from({length:80},(_,i)=>`previous output ${i}`).join('\n');output.append(pre);});
  await run(page,'boot');await expect(page.locator('.workspace')).toHaveAttribute('data-boot-state','presenting');
  const pane=page.locator('.terminal-pane.active');await pane.evaluate(element=>{element.dispatchEvent(new WheelEvent('wheel',{deltaY:-200}));element.scrollTop=0;});
- await ready(page);expect(await pane.evaluate(element=>element.scrollTop)).toBe(0);await expect(input(page)).toHaveValue('');
+ await ready(page);await expect(pane.locator('.boot-output')).toHaveCount(0);await expect(pane).toContainText('previous output 0');expect(await pane.evaluate(element=>element.scrollTop)).toBe(0);await expect(input(page)).toHaveValue('');
 });

@@ -51,4 +51,9 @@ const routes=['/about/','/leadership/','/projects/','/writing/','/writing/archiv
 
 <style is:global>
 .boot-output{margin-bottom:1.2rem;max-width:100%;overflow-wrap:anywhere}.boot-output pre{white-space:pre-wrap;margin-bottom:.25rem}.boot-scanning::after{content:'_';display:inline-block;color:var(--term-brass);margin-left:1ch}.boot-output pre:first-child{color:var(--term-brass);margin-bottom:1rem}.session-tools [data-skip-boot]{color:var(--term-ember)}
+
+.boot-badge { font-weight: 650; color: var(--term-muted); }
+.boot-badge[data-status="ok"] { color: var(--term-brass); }
+.boot-badge:is([data-status="boot"], [data-status="scan"], [data-status="load"]) { color: var(--term-ember); }
+.boot-badge:is([data-status="info"], [data-status="net"], [data-status="geo"]) { color: var(--term-info); }
 </style>

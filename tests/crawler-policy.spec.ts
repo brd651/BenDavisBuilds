@@ -25,7 +25,12 @@ test('Public SEO and AI discovery exclude experiments and demonstration content'
     expect(schemas).toHaveLength(1);
     expect(JSON.parse(schemas[0])['@graph'].some((item: { '@type': string }) => item['@type'] === (route === '/about/' ? 'AboutPage' : 'WebPage'))).toBe(true);
   }
-  for (const route of ['/about/test/', '/lab/', '/mentorship/', '/writing/', '/writing/archive/', '/projects/', '/writing/search/', '/writing/sample/', '/writing/technical-sample/', '/writing/archive/sample/']) {
+  const entries = await (await request.get('/search-index.json')).json() as { collection: string; sample: boolean }[];
+  const writingIndexable = entries.some(entry => entry.collection === 'Writing' && !entry.sample);
+  expect(sitemap.includes('<loc>https://bendavisbuilds.com/writing/</loc>')).toBe(writingIndexable);
+  expect((await page.goto('/writing/'))?.status()).toBe(200);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', writingIndexable ? 'index, follow' : 'noindex, nofollow');
+  for (const route of ['/about/test/', '/lab/', '/mentorship/', '/writing/archive/', '/projects/', '/writing/search/', '/writing/sample/', '/writing/technical-sample/', '/writing/archive/sample/']) {
     expect((await page.goto(route))?.status()).toBe(200);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
   }

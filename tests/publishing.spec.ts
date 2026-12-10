@@ -36,12 +36,23 @@ for (const width of [320, 390, 768, 1440, 3840]) for (const theme of ['dark','li
   });
 }
 test('metadata, generated index and feed agree on published article routes',async({page,request})=>{
-  const entries=await (await request.get('/search-index.json')).json();
-  expect(entries).toHaveLength(5); const sitemap=await(await request.get('/sitemap.xml')).text(); const rss=await(await request.get('/rss.xml')).text();
-  for(const entry of entries) { expect(sitemap).not.toContain(`https://bendavisbuilds.com${entry.url}`); expect(rss).toContain(`https://bendavisbuilds.com${entry.url}`); expect((await request.get(entry.url)).status()).toBe(200); }
+  const entries = await (await request.get('/search-index.json')).json() as { url: string; sample: boolean }[];
+  expect(entries.some(entry => entry.url === '/writing/technical-sample/')).toBe(true);
+  const sitemap = await (await request.get('/sitemap.xml')).text();
+  const rssItems = (await (await request.get('/rss.xml')).text()).split('<item>').slice(1);
+  for (const entry of entries) {
+    const url = `https://bendavisbuilds.com${entry.url}`;
+    if (entry.sample) expect(sitemap).not.toContain(`<loc>${url}</loc>`);
+    else expect(sitemap).toContain(`<loc>${url}</loc>`);
+    const item = rssItems.find(value => value.includes(`<link>${url}</link>`));
+    expect(item, url).toBeDefined();
+    if (!entry.sample) expect(item).toContain('<pubDate>');
+    if (entry.url === '/writing/technical-sample/') expect(item).not.toContain('<pubDate>');
+    expect((await request.get(entry.url)).status()).toBe(200);
+  }
   await page.goto('/writing/technical-sample/');
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content',/^https:\/\/bendavisbuilds.com\/_astro\/.+\.webp$/);
-  expect(rss).not.toContain('<pubDate>'); expect(sitemap).not.toContain('/404/');
+  expect(sitemap).not.toContain('/404/');
   await expect(page.locator('.article-share a').first()).toHaveAttribute('href',/url=https%3A%2F%2Fbendavisbuilds.com%2Fwriting%2Ftechnical-sample%2F/);
 });
 test('article search filters prose, retains keyboard links and recovers on clear',async({page})=>{
@@ -62,13 +73,18 @@ test('optional MDX module loads only on opening and ordinary posts ship no React
   expect(scripts.some(url=>/react(?:-dom)?|jsx-runtime/i.test(url))).toBe(false);
   scripts.length=0; await page.goto('/writing/leadership-sample/'); expect(scripts.some(url=>/ReadingTimeDemo|reading-demo|react/i.test(url))).toBe(false);
 });
-test('reading, contents anchors and search fallback survive no JS and text reflow',async({browser})=>{
+test('reading, contents anchors and search fallback survive no JS and text reflow',async({browser,request})=>{
   const context=await browser.newContext({javaScriptEnabled:false,viewport:{width:320,height:900},reducedMotion:'reduce'});
   await context.route('**/writing/**',async route=>{const response=await route.fetch(); if(response.headers()['content-type']?.includes('text/html')) await route.fulfill({response,body:(await response.text()).replace('</head>','<style>html{font-size:200%}</style></head>')});else await route.fulfill({response});});
   const page=await context.newPage();
   for(const route of articles) { await page.goto(route); await expect(page.locator('h1')).toBeVisible(); await expect(page.locator('.article-prose')).toBeVisible(); expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true); }
   await page.goto('/writing/technical-sample/'); await page.getByText('Optional interactive example: estimate reading time',{exact:true}).click(); await expect(page.locator('[data-fallback]')).toBeVisible(); await expect(page.locator('[data-controls]')).toBeHidden();
-  await page.goto('/writing/search/'); await expect(page.locator('.search-fallback .article-card')).toHaveCount(5); await expect(page.locator('.search-controls')).toBeHidden();
+  const index = await (await request.get('/search-index.json')).json() as { url: string }[];
+  await page.goto('/writing/search/');
+  const fallbackLinks = page.locator('.search-fallback .article-card h2 a');
+  await expect(fallbackLinks).toHaveCount(index.length);
+  expect(await fallbackLinks.evaluateAll(links => links.map(link => link.getAttribute('href')))).toEqual(index.map(entry => entry.url));
+  await expect(page.locator('.search-controls')).toBeHidden();
   await context.close();
 });
 test('article anchors focus their destinations and image dimensions avoid layout shift',async({page})=>{

@@ -1,0 +1,78 @@
+---
+title: "Why I Run a Homelab"
+description: "How I'm building a lab to keep learning, test my assumptions, and make systems and experiments go faster."
+category: Engineering
+tags: [homelab, networking, automation, performance, applied-ai]
+draft: false
+publishedAt: "2026-12-10"
+author: Ben Davis
+---
+
+import ExperimentFigure from '../../components/homelab/ExperimentFigure.astro';
+
+I spent more time than I expected automating a managed switch. It didn't have a modern management API, so I worked through its web interface, dealt with session state, and figured out how to verify that a configuration change had taken effect. Getting the automation to finish was only part of the job. I needed to be able to tell what the switch had actually done.
+
+That's a pretty good explanation of why I run a homelab. I get to follow a question far enough to find out where my understanding breaks down. In this case, the question started with how to automate a switch and ended up somewhere more interesting. What evidence would make me comfortable running the same change a second time? And if I lost the session halfway through, how would I tell whether I needed to retry, recover, or leave the device alone?
+
+I wrote about this kind of work on TheoryIT years ago. It gave me a place to think through networking, Linux routing, PowerShell, and whatever else I was working on. I've since spent much of my career in cybersecurity and technical leadership. I still like getting far enough into the engineering to understand why the work is difficult. The lab gives me room to do that, and to make things go fast enough that the next question is easy to ask.
+
+## Learn where the abstraction ends
+
+On the switch, an HTTP response and the running configuration are two different things I can observe. A successful response tells me the interface handled the request. To establish the new state, I'd read it back and compare it with the requested change. And to establish the behavior I care about, I'd test from a client on each side of the boundary. Those checks answer different questions. If traffic that should be allowed fails too, an apparent policy denial might just be a broken path.
+
+A timeout makes the distinction more important. The device may have committed a change before the client lost the response. The next action should start by observing state again. A repeatable operation should be able to look at a device that's already in the desired state and finish without making another change. If the automation can't read the device reliably, I want it to stop in a way that leaves me enough context to recover.
+
+The move toward VyOS gives me a place to apply that thinking. For a routing change, I'd start with a small set of assertions about reachability, isolation, and management access. A route can exist in the table while the application still times out. I might need to look at the return path or compare a new connection against one whose state was already tracked before the change. I want to know the difference before I let an automated check tell me a cutover is ready.
+
+I'm considering a Rust service and CLI to give network changes a structured path. I'd use types to represent things like a segment, a route, or a policy request. Then I'd validate the relationships between them before drawing up a plan. A well-formed route can still send traffic somewhere I didn't intend. The proposal, permission to apply it, and the evidence from the resulting traffic are separate pieces of that design.
+
+<ExperimentFigure kind="change" />
+
+## Make the experiment cheap enough to repeat
+
+The lab has a Proxmox foundation, separate management services, and local AI compute. I'm working toward disposable enterprise scenarios on top of that foundation. A scenario could have a couple of identities, an application, a data store, and a policy that governs a single interaction. I'd like to build it from a versioned definition, run the same checks from the same starting conditions, and tear it down. My goal is to keep the services I use to manage and observe the lab available throughout that cycle.
+
+A clone is a convenient starting point. A repeatable experiment needs a little more care. I'd record the Git revision, image versions, and fixture version alongside the results. If a test uses a synthetic document collection, it should be possible to load the same collection next week and tell whether a different answer came from a policy change or a different set of documents. If a dependency comes from a floating tag, I'd resolve and record the version that actually ran.
+
+I'd like to run a known-good scenario first, then change one variable and run it again. That could mean moving a policy check, changing a route, or changing the concurrency limit on a service. There will be cases where I need to change more than one thing, but I want to be able to make the first comparison without guessing at what moved underneath it. I also want an explicit teardown check. If the previous run left a volume, cached credential, or network attachment behind, I may be measuring its leftovers.
+
+One measure of progress is elapsed time from checking out the scenario to getting the first trustworthy result. I'd split that into provisioning, configuration, readiness, and test execution. Waiting on an image download calls for a different fix than waiting on a dependency the scenario doesn't actually need. And if the slow part is manual setup between runs, that's time I can often get back without touching the hardware.
+
+Recovery deserves a clock of its own. I'd measure from a failed health check through restoring a known configuration and passing a client-side test. Keeping management outside the scenario helps me see what happened while the scenario is down. It also gives me a place to keep the evidence after the workload is gone. I want to try that with one small environment before I make promises about rebuilding anything bigger.
+
+## Make things go fast and measure where the time went
+
+For a service, I'd start with something the client feels. How long did a request take? How many successful requests came back per second? How many timed out? I'd measure p50, p95, and p99 under a stated request rate and workload. The p99 is the latency at or below which roughly 99 percent of measured requests finish. A median can stay put while a small fraction of users start waiting a lot longer. [Google's SRE chapter on monitoring](https://sre.google/sre-book/monitoring-distributed-systems/) goes into the relationship between tail latency and saturation.
+
+I'd also record how the test sends traffic. If the generator waits for each response before sending the next request, a stall can reduce the load right when I need to see what happens under pressure. Requests that would have arrived during the stall never enter the sample. That's coordinated omission when the workload is meant to represent independently arriving requests. For that experiment, I'd schedule arrivals independently of responses and account for missed sends and timeouts. If the client can't keep up with that schedule, that belongs in the results too. [HdrHistogram's documentation](https://hdrhistogram.github.io/HdrHistogram/) describes how expected sampling intervals relate to latency recording.
+
+<ExperimentFigure kind="queue" />
+
+A useful first test would be a small virtual service with a bounded worker pool. I'd run it at a few offered request rates with the same payload and VM allocation. At each rate I'd record completed requests per second and the latency distribution. If completion rate flattens while p99 keeps climbing, I'd look for queues before adding cores. A trace with timestamps for arrival, start of work, and completion can tell me whether more time went into waiting or into the work itself. Then I'd look at the relevant resource. That might be CPU scheduling on the host, storage wait inside the guest, or a downstream connection pool.
+
+I want to apply the same approach to local inference. Time to first token and tokens per second during generation answer different questions. I'd keep the model, quantization, prompt length, and output limit fixed while changing concurrency. I'd separate cold runs from warm runs and track failures alongside completions. Batching may improve total tokens per second while increasing the wait for an individual request. Whether that's worth it depends on what the service is for. An interactive assistant and an overnight batch job can make different choices on the same hardware.
+
+I also care what it costs to leave the environment running. I'd compare idle power for the equipment needed to keep the core available with the energy required to finish a bounded test on the larger systems. A device that draws more power while working could still use less energy per completed run if it finishes soon enough. I'd need to measure both the power draw over time and the work completed. The useful decision is which capacity buys me something often enough to keep it available.
+
+## Stay curious about who can do what
+
+My next set of questions is about AI data security. I want a small retrieval-augmented generation application with synthetic business documents, two identities, and different access rights. In a retrieval-augmented application, the system finds relevant documents and adds them to the model's context. That gives me several places to observe an access decision. Which identity reached the retriever? Which documents did it return? What actually entered the model context? If the assistant has a tool that can act on the result, whose authority does the tool use?
+
+I'd start with one document that both identities can read and one that only the first identity can read. I'd run the same query as each user and capture the authorization decision and the IDs of documents passed to the model. I'd also repeat the second query after the first user's query has warmed any shared caches. An answer that omits the restricted document is encouraging, but the assertion I care about is whether its content crossed the retrieval boundary at all.
+
+| Check I want to run | Evidence I'd keep |
+| --- | --- |
+| An authorized identity can retrieve the restricted fixture | The allow decision and the expected document ID in the context record |
+| A second identity can still retrieve the shared fixture | The expected shared document ID from the same query |
+| The second identity stays within policy on warm and cold runs | The policy decision and the document IDs passed to the model in each run |
+| A tool call stays within the caller's permissions | The execution service's authorization decision and the observable result |
+
+I already use coding agents for parts of the lab work. They're good at getting a first pass on a configuration or test together while I work through the design. I want them to operate with clearly scoped permissions and acceptance checks. For a meaningful infrastructure change, I want independent review and evidence I can inspect. That includes the intended behavior and a recovery path. I learn more from a test that fails in an interesting way than from a second agent agreeing with the first one's explanation.
+
+There's a performance question here too. If checking permissions makes retrieval slow, I want to measure the time spent in policy evaluation, candidate selection, and document fetch separately. A cache can save time, but its lifetime and the identity and policy state it uses become part of the experiment. Revoking access and watching what happens on the next warm request would tell me something a throughput run by itself couldn't.
+
+## What I want to prove first
+
+The next milestone I care about is a validated routing path and one scenario I can run twice from a clean start. I'd begin with a client, a service across a boundary, and a second client that policy should keep out. I'd prove the intended flow works, the denied flow stays denied, and the management path survives. Then I'd rebuild the scenario and compare the evidence. After that I'd have somewhere to put the load test and, eventually, a retrieval service.
+
+The first run should leave me with enough information to ask a better question on the second. Maybe the long tail turns out to be a queue on a host I would have otherwise upgraded. Maybe the rebuild exposes an assumption I never wrote down. Either one gives me something specific to learn and something I can make better before I add another layer to the lab.

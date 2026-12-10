@@ -1,0 +1,155 @@
+---
+interface Props {
+  kind: 'change' | 'queue';
+}
+const { kind } = Astro.props;
+const change = kind === 'change';
+const stages = [
+  { name: 'Request', detail: 'Submit a bounded change for review.' },
+  { name: 'Read back', detail: 'Compare the device state with the approved plan.' },
+  { name: 'Probe', detail: 'Test allowed traffic, denied traffic, and management reachability.' },
+];
+const requests = [
+  { name: 'A', arrival: 2, start: 2, end: 4, delay: '0ms' },
+  { name: 'B', arrival: 3, start: 4, end: 6, delay: '750ms' },
+  { name: 'C', arrival: 4, start: 6, end: 8, delay: '1500ms' },
+];
+---
+<figure class="experiment">
+  <figcaption>
+    <strong>{change ? 'From request to observed behavior' : 'How a queue raises response time'}</strong>
+    <span>{change ? 'Proposed verification sequence' : 'Illustration with one worker and equal service times'}</span>
+  </figcaption>
+
+  <details>
+    <summary>{change ? 'Show the verification sequence' : 'Show how the queue builds'}</summary>
+    <p>{change
+      ? 'Follow the request through approval, state comparison, and behavior checks. A failed check sends me back to the last observed state.'
+      : 'A starts immediately. B waits one time slot and C waits two, even though each takes two slots of worker time.'}</p>
+  </details>
+
+  {change ? (
+    <ol class="stages">
+      {stages.map((stage, index) => (
+        <li class="pulse" style={`--delay: ${index * 750}ms`}>
+          <strong>{stage.name}</strong>
+          <span>{stage.detail}</span>
+        </li>
+      ))}
+    </ol>
+  ) : (
+    <div class="queue">
+      <p class="axis" aria-hidden="true">Time slots →</p>
+      <div class="request ticks" aria-hidden="true">
+        <span></span>
+        {Array.from({ length: 6 }, (_, index) => <span>{index + 1}</span>)}
+      </div>
+      <ul role="list" class="timeline">
+        {requests.map(({ name, arrival, start, end, delay }) => (
+          <li class="request" aria-label={`Request ${name} waits ${start - arrival} slots and runs for ${end - start} slots.`}>
+            <span aria-hidden="true">{name}</span>
+            {arrival < start && <span aria-hidden="true" class="waiting" style={`grid-column: ${arrival} / ${start}`}></span>}
+            <span aria-hidden="true" class="running pulse" style={`grid-column: ${start} / ${end}; --delay: ${delay}`}></span>
+          </li>
+        ))}
+      </ul>
+      <p class="legend"><span class="waiting">Dashed: waiting</span><span class="running">Solid: running</span></p>
+    </div>
+  )}
+</figure>
+
+<style>
+  .experiment {
+    margin: 2rem 0;
+    padding: clamp(1rem, 3vw, 1.5rem);
+    border: 1px solid var(--bs-border);
+    border-radius: .65rem;
+    background: var(--bs-surface);
+  }
+  figcaption strong,
+  figcaption span,
+  .stages span {
+    display: block;
+  }
+  figcaption {
+    margin-bottom: .75rem;
+  }
+  details {
+    margin: .5rem 0 1rem;
+  }
+  details p {
+    margin: .5rem 0;
+  }
+  summary {
+    cursor: pointer;
+    width: fit-content;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+  }
+  summary:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 4px;
+  }
+  .experiment .stages {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    padding-inline-start: 0;
+    gap: .65rem;
+    margin-block: 0;
+    list-style-position: inside;
+  }
+  .experiment .stages li {
+    border: 1px solid var(--bs-border);
+    border-radius: .35rem;
+    padding: .65rem .8rem;
+    margin: 0;
+  }
+  .experiment .timeline {
+    list-style: none;
+    padding: 0;
+    margin-block: .45rem;
+  }
+  .experiment .request {
+    display: grid;
+    grid-template-columns: 1.5rem repeat(6, minmax(0, 1fr));
+    align-items: center;
+    gap: 3px;
+    margin: 0 0 .35rem;
+  }
+  .ticks {
+    text-align: center;
+    font-size: .85rem;
+  }
+  .request span {
+    grid-row: 1;
+    min-height: 1.5rem;
+  }
+  .waiting {
+    border: 1px dashed currentColor;
+  }
+  .running {
+    border: 1px solid currentColor;
+    background: var(--bs-raised);
+  }
+  .experiment .axis,
+  .experiment .legend {
+    margin: 0;
+    font-size: .9rem;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .6rem;
+  }
+  .legend span {
+    padding: .15rem .45rem;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .experiment:has(details[open]) .pulse {
+      animation: highlight 700ms ease-in-out var(--delay);
+    }
+  }
+  @keyframes highlight {
+    50% { box-shadow: inset 0 0 0 2px currentColor; }
+  }
+</style>

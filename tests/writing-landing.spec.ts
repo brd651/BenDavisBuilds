@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { chooseTheme } from './theme';
+import { PAGE_SIZE } from '../src/lib/publishing-policy';
 
 const profiles = [[390,844],[768,1024],[1366,768],[1440,900],[1920,1080],[2560,1440],[3840,2160]] as const;
 for (const theme of ['dark', 'light']) for (const [width, height] of profiles) {
@@ -20,8 +21,11 @@ for (const theme of ['dark', 'light']) for (const [width, height] of profiles) {
     await expect(feature.locator('img')).toHaveAttribute('alt', /Illustrative publishing flow/);
     expect(await feature.locator('img').evaluate(el => el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0)).toBe(true);
     await expect(feature.locator('source[type="image/avif"]')).toHaveAttribute('srcset', /480w.*768w.*1120w.*1600w/);
-    await expect(page.locator('.writing-grid .writing-story')).toHaveCount(2);
-    const index = await (await request.get('/search-index.json')).json() as { url: string; readingMinutes: number }[];
+    const index = await (await request.get('/search-index.json')).json() as { url: string; collection: string; readingMinutes: number }[];
+    const latestUrls = index.filter(entry => entry.collection === 'Writing' && entry.url !== '/writing/technical-sample/')
+      .slice(0, PAGE_SIZE).map(entry => entry.url);
+    await expect(page.locator('.writing-grid .story-title')).toHaveCount(latestUrls.length);
+    expect(await page.locator('.writing-grid .story-title').evaluateAll(links => links.map(link => link.getAttribute('href')))).toEqual(latestUrls);
     const estimate = index.find(entry => entry.url === '/writing/technical-sample/')!.readingMinutes;
     await expect(feature.locator('.story-meta')).toContainText(`${estimate} min read (estimate)`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

@@ -1,0 +1,141 @@
+---
+interface Props {
+  metric: 'decode' | 'latency';
+}
+
+const { metric } = Astro.props;
+const decode = metric === 'decode';
+const title = decode ? 'Short-request decode rate' : 'Time to complete the long request';
+const unit = decode ? 'tokens/s' : 's';
+const ticks = decode ? [0, 20, 40, 60, 80] : [0, 10, 20, 30];
+const scale = ticks.at(-1)!;
+const results = decode ? [
+  { label: 'Qwen3.8 · original baseline', value: 7.75 },
+  { label: 'Qwen3.8 · depth 3 · rolled back', value: 22.74 },
+  { label: 'Qwen3.8 · depth 4 · isolated', value: 26.12 },
+  { label: 'Qwen4 · MTP off · isolated', value: 44.12 },
+  { label: 'Qwen4 · depth 4 · production', value: 69.47, production: true },
+] : [
+  { label: 'Qwen3.8 · depth 4 · isolated', value: 29.73 },
+  { label: 'Qwen4 · depth 4 · isolated', value: 9.90 },
+  { label: 'Qwen4 · depth 4 · production', value: 9.75, production: true },
+];
+---
+<figure class="benchmark-chart">
+  <figcaption>
+    <strong>{title}</strong>
+    <span>{decode
+      ? 'Median of three short requests. The rolled-back profile failed the long grounding check.'
+      : 'Same long question with prompt caching enabled. Shorter is faster.'}</span>
+  </figcaption>
+  <div class="axis" aria-hidden="true"><span>{unit}</span><div>{ticks.map(tick => <span>{tick}</span>)}</div></div>
+  <ul role="list">
+    {results.map(({ label, value, production }, index) => (
+      <li class:list={[{ production }]}>
+        <div class="measurement"><span>{label}</span><strong>{value.toFixed(2)} {unit}</strong></div>
+        <div class="track" aria-hidden="true">
+          <span class="bar" style={`--length: ${value / scale * 100}%; --delay: ${index * 110}ms`}></span>
+        </div>
+      </li>
+    ))}
+  </ul>
+  <details>
+    <summary>{decode ? 'Show the decode comparisons in order' : 'Show the response times in order'}</summary>
+    <p>{decode
+      ? 'The original baseline and final production run differ in model, quantization, runtime build, and speculation.'
+      : 'The isolated Qwen4 run and the production confirmation are separate observations.'}</p>
+  </details>
+</figure>
+
+<style>
+  .benchmark-chart {
+    margin: 2rem 0;
+    padding: clamp(.85rem, 3vw, 1.4rem);
+    background: var(--bs-surface);
+    border: 1px solid var(--bs-border);
+    border-radius: .6rem;
+  }
+  figcaption strong,
+  figcaption span {
+    display: block;
+  }
+  figcaption span,
+  .axis,
+  details p {
+    color: var(--bs-muted);
+    font-size: .9rem;
+  }
+  .axis {
+    margin-top: .85rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .axis div,
+  .measurement {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0 .5rem;
+  }
+  .benchmark-chart ul {
+    list-style: none;
+    margin: .25rem 0 1rem;
+    padding: 0;
+  }
+  li + li {
+    margin-top: .6rem;
+  }
+  .measurement {
+    align-items: baseline;
+    font-size: .9rem;
+  }
+  .measurement strong {
+    font-variant-numeric: tabular-nums;
+  }
+  .track {
+    height: .65rem;
+    overflow: clip;
+    background: var(--bs-page);
+    border-radius: 2px;
+  }
+  .bar {
+    display: block;
+    width: var(--length);
+    height: 100%;
+    background: var(--bs-border);
+    transform-origin: left;
+  }
+  .production .bar {
+    background: var(--bs-accentText);
+  }
+  summary {
+    cursor: pointer;
+    width: fit-content;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+    font-size: .9rem;
+  }
+  details p {
+    margin: .3rem 0 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .benchmark-chart:has(details[open]) .bar {
+      animation: draw .55s ease-out var(--delay) both;
+    }
+  }
+  @keyframes draw {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+  @media (forced-colors: active) {
+    .track {
+      border: 1px solid CanvasText;
+    }
+    .bar {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+    .production .bar {
+      background: Highlight;
+    }
+  }
+</style>

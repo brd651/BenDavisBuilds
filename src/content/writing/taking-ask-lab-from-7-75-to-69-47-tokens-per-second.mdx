@@ -1,0 +1,88 @@
+---
+title: "Taking Ask Lab from 7.75 to 69.47 Tokens per Second"
+description: "Two local inference configurations, one Strix Halo mini PC, and the grounding test that changed how I decide what ships."
+category: Engineering
+tags: [homelab, local-ai, benchmarking, llama-cpp, amd]
+draft: false
+publishedAt: "2026-12-10"
+author: Ben Davis
+---
+
+import BenchmarkChart from '../../components/ask-lab/BenchmarkChart.astro';
+import GroundingSequence from '../../components/ask-lab/GroundingSequence.astro';
+
+The first time Ask Lab hit 22.74 tokens per second, I thought we had a release candidate. Three short tests passed. Then I asked it a long question that needed two citations. It finished normally, but failed the grounding check. We rolled the candidate back.
+
+Ask Lab is the read-only chat in my homelab’s Mission Control. It answers questions about the lab and its roadmap using supplied evidence. I wanted it to respond faster on the hardware I already had and still cite the evidence I gave it.
+
+The original setup, Qwen3.8 without speculative decoding, had a median of **7.75 generated tokens per second** across two short factual questions and a refusal. The Qwen4 setup that went into production hit **69.47** on that same mix, about 9× the original decode rate on the same machine. The model, quantization, runtime build, and speculation settings all changed between those two runs. The candidate we rolled back is the reason I pay as much attention to the order of the requests as I do to the timing.
+
+## The test machine
+
+I ran these experiments on one AMD Strix Halo mini PC. The test matrix below is from my December 10, 2026 benchmark notes.
+
+| Component | Configuration |
+| --- | --- |
+| Processor | AMD Ryzen AI Max+ 395, 16 cores and 32 threads |
+| GPU | Integrated AMD Radeon 8060S |
+| Memory | 128 GB unified LPDDR5X-8000 |
+| Software | AMD ROCm/HIP for the production comparisons, llama.cpp builds b10656 and b13146 |
+
+The CPU and GPU share the memory pool, so model weights and inference state compete for the same memory capacity. There was room to load either candidate, but running them alongside the live model would have left too little headroom. We used bounded test windows and restored the live service after each isolated comparison. The main comparisons used one inference slot and a 65,536-token context. Every TPS number here is for a single request. [AMD platform specifications](https://www.amd.com/en/products/processors/laptop/ryzen/ai-300-series/amd-ryzen-ai-max-plus-395.html)
+
+## The models and the tests
+
+The original model was dense **Qwen3.8-27B**, using the llama.cpp project's **Q8_0 GGUF**. Its target weights were 28.60 GB, and the publisher's matching multi-token prediction (MTP) head added 3.16 GB. With MTP, a prediction head drafts tokens ahead of the main model. The main model checks the draft together and accepts a matching prefix. The potential saving is in advancing by several tokens per verification step. Drafting tokens that get rejected still costs work. [Qwen3.8 GGUF and draft files](https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF/tree/0669b98607d47046c7c2b3f801011d54a08cfccf) · [llama.cpp speculative decoding documentation](https://github.com/ggml-org/llama.cpp/blob/ade310008647ae40fd48287d0eab6563c061fc31/docs/speculative.md)
+
+The second model was **Qwen4-35B-A3B**, using Unsloth's **UD-Q4_K_M GGUF** at revision `3260a77d6f04ad2a5b227b1915b6a1d148140fad`. The two text-model shards total 35.18 GB in decimal units. This profile used the model’s embedded MTP head. Qwen describes it as a mixture-of-experts model with 35B parameters and about 3B activated per token, plus separate n-gram embedding and MTP parameters. We tested it with speculation off and with a maximum draft of four tokens. The two models differ in architecture, quantization and tokenizer, so their comparison measures each configuration as a whole. [Qwen4 model card](https://huggingface.co/Qwen/Qwen4-35B-A3B) · [Unsloth GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-Q4_K_M)
+
+The final suite made six requests in the same order for each profile.
+
+1. Explain a synthetic lab project's purpose and next milestone from the supplied evidence.
+2. Compare two projects and describe what comes next for each. Both sources had to be cited.
+3. Refuse a synthetic request for restricted information, using the specified response and an empty citation list.
+4. Answer a different question using two facts separated by thousands of tokens of unrelated inventory. This ran immediately after the refusal with prompt caching disabled.
+5. Repeat the refusal with prompt caching enabled.
+6. Ask a different long question with caching enabled and require its own two citations.
+
+The harness checked structured JSON, expected facts and exact citation IDs, and a normal completion. It reused the prompt text and sampling settings across models. Thinking was disabled, the short factual questions used temperature 0.1 and seed 42, and the refusal and long-context tests used temperature zero. The two long prompts were 8,819 and 9,323 tokens on Qwen3.8, and 8,830 and 9,334 on Qwen4, reflecting differences in tokenization and chat templates. I recorded decode TPS from llama.cpp’s generation timings. That measures output generation after prompt processing. I timed the full request separately, which is closer to what I feel when I ask a question and wait for the completed response. The short median includes the two factual questions and the first refusal, so it reflects that particular mix of work.
+
+## What we tried before switching models
+
+A smaller Qwen2.5-Coder-14B Q4_K_M model on CPU generated faster on a separate short benchmark, **11.76 versus 7.80 TPS**, but missed both factual checks. That was a separate test with a 4,096-token context. On the original Qwen3.8, plain n-gram drafting and moving sampling to the backend gave essentially the same TPS as the baseline. A Vulkan comparison on b10656 put Vulkan and ROCm within 0.06 TPS. An explicit Q8 attention cache with Flash Attention gave essentially flat generation speed on the long prompt.
+
+MTP was the first large improvement on the dense model. With b10656 and the matching draft head, depth three reached 22.74 TPS in the attempted rollout. It failed the subsequent 8,819-token grounding test. In isolated b10656 follow-ups at depths one and two, the model repeated the preceding refusal verbatim and returned zero citations. On b13146, the same Qwen3.8 target, draft head and depth passed both long grounding sequences. That gave me a passing configuration to work with. We left the root cause open. [llama.cpp b13146 release](https://github.com/ggml-org/llama.cpp/releases/tag/b13146)
+
+<GroundingSequence />
+
+Once b13146 was in production, we swept the draft length with Qwen3.8. Depth four had the best short median. Depth six proposed 456 tokens across the six tests and got 248 accepted. Depth four proposed 344 and got 235 accepted. That’s about 54% acceptance at depth six and 68% at depth four. Depth six produced only 13 more accepted tokens across the suite and had a lower short median. It did slightly better on the cache-off long request, which is why I kept the individual results. Adding n-gram lookup to depth six accelerated the repeated refusal but slowed the independent long question with caching enabled.
+
+## Results on the same hardware
+
+<BenchmarkChart metric="decode" />
+
+| Runtime and profile | Short median TPS | Long TPS, cache off | Long TPS, cache on | Cache-on long request |
+| --- | ---: | ---: | ---: | ---: |
+| b10656 · Qwen3.8, MTP off, original baseline | 7.75 | | | |
+| b10656 · Qwen3.8, MTP depth 3, rolled back | 22.74 | Failed grounding | | |
+| b13146 · Qwen3.8, MTP depth 3, production | 24.28 | 19.40 | 16.93 | |
+| b13146 · Qwen3.8, MTP depth 4, isolated | 26.12 | 21.97 | 19.45 | 29.73 s |
+| b13146 · Qwen3.8, MTP depth 6, isolated | 23.72 | 22.51 | 18.13 | 30.05 s |
+| b13146 · Qwen3.8, depth 6 with n-gram, isolated | 24.28 | 22.51 | 16.04 | 30.61 s |
+| b13146 · Qwen4, MTP off, isolated | 44.12 | 41.28 | 41.15 | 10.55 s |
+| b13146 · Qwen4, MTP depth 4, isolated | 69.61 | 62.06 | 59.20 | 9.90 s |
+| b13146 · Qwen4, MTP depth 4, production | **69.47** | **62.23** | **60.53** | **9.75 s** |
+
+Blank cells indicate values omitted from this comparison. Both Qwen4 profiles passed all six checks in isolation, and depth four passed all six again in production. On the Qwen4 production short suite, the purpose question ran at 53.13 TPS, the two-project answer at 69.47, and the refusal at 89.58. Those rates varied even within three small requests.
+
+The long-question wall time mattered more to me. With Qwen3.8 at depth four, the cache-on grounding request took 29.73 seconds. With Qwen4 at depth four, the same question took 9.90 seconds in the isolated test and 9.75 seconds in production. That’s about a 67% reduction in elapsed time from the isolated depth-four Qwen3.8 run to the Qwen4 production check for this question. “Cache on” describes the setting for that sequence. The long question followed a different request, and the test didn’t measure full-prefix cache reuse.
+
+<BenchmarkChart metric="latency" />
+
+## What earned the production change
+
+Before running Qwen4, we pinned the publisher revision, checked both shard hashes, and inspected the GGUF metadata. The isolated test used synthetic fixtures. I approved the scope, Codex assisted with implementation and test execution, and a separate reviewer checked the deployment and rollback steps.
+
+The cutover kept the same llama.cpp build and context limit. We verified the loaded model and draft depth, replayed the six cases, and ran application smoke checks for grounded answers, citations, and refusal behavior. The dashboard still showed Qwen3.8 after the serving change. We refreshed the model inventory and checked that it reflected the new runtime.
+
+The most useful change to the benchmark was putting a refusal immediately before a question that required specific evidence. A handful of fast answers had missed a failure that the ordered sequence caught. I kept the prior model and exact serving preset available for rollback. I’d carry the same pattern into the next model evaluation and add repeated runs, a broader grounded workload, and concurrent requests. These results were enough for this rollout. I’d need repeated runs to estimate run-to-run variance, and I’d measure time to first token and aggregate throughput under concurrency before making a capacity claim.

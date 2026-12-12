@@ -13,21 +13,15 @@ for (const theme of ['dark', 'light']) for (const [width, height] of profiles) {
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(page.locator('.demonstration-notice')).toContainText('not genuine published articles');
     const feature = page.getByRole('region', { name: 'Featured writing' });
-    await expect(feature.getByRole('heading', { level: 2 })).toHaveText('Demonstration: from Markdown to a static article');
-    await expect(feature).toContainText('Featured sample');
-    await expect(feature).toContainText('min read (estimate)');
-    await expect(feature.locator('time')).toHaveCount(0);
-    await expect(feature.locator('.story-category')).toHaveAttribute('href', '/writing/category/engineering/');
-    await expect(feature.locator('img')).toHaveAttribute('alt', /Illustrative publishing flow/);
-    expect(await feature.locator('img').evaluate(el => el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0)).toBe(true);
-    await expect(feature.locator('source[type="image/avif"]')).toHaveAttribute('srcset', /480w.*768w.*1120w.*1600w/);
+    await expect(feature).toHaveCount(0);
+    await expect(page.locator('a[href="/writing/technical-sample/"]')).toHaveCount(0);
     const index = await (await request.get('/search-index.json')).json() as { url: string; collection: string; readingMinutes: number }[];
-    const latestUrls = index.filter(entry => entry.collection === 'Writing' && entry.url !== '/writing/technical-sample/')
+    const latestUrls = index.filter(entry => entry.collection === 'Writing')
       .slice(0, PAGE_SIZE).map(entry => entry.url);
     await expect(page.locator('.writing-grid .story-title')).toHaveCount(latestUrls.length);
     expect(await page.locator('.writing-grid .story-title').evaluateAll(links => links.map(link => link.getAttribute('href')))).toEqual(latestUrls);
-    const estimate = index.find(entry => entry.url === '/writing/technical-sample/')!.readingMinutes;
-    await expect(feature.locator('.story-meta')).toContainText(`${estimate} min read (estimate)`);
+    const estimate = index.find(entry => entry.url === latestUrls[0])!.readingMinutes;
+    await expect(page.locator('.writing-grid .story-meta').first()).toContainText(`${estimate} min read (estimate)`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect((await page.locator('.writing-landing').boundingBox())!.width).toBeLessThanOrEqual(1200);
     expect((await page.locator('.writing-hero').boundingBox())!.height).toBeLessThan(width <= 700 ? 600 : 421);
@@ -77,7 +71,7 @@ test('publication remains usable with System, reduced motion, forced colors and 
   const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 900 }, reducedMotion: 'reduce' });
   const staticPage = await context.newPage(); await staticPage.goto(`${baseURL}/writing/`);
   await staticPage.locator('html').evaluate(el => { el.style.fontSize = '200%'; });
-  await expect(staticPage.locator('.featured-story')).toBeVisible();
+  await expect(staticPage.locator('.writing-grid .story-title').first()).toBeVisible();
   expect(await staticPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await staticPage.emulateMedia({ forcedColors: 'active' });
   const link = staticPage.locator('.writing-search'); await link.focus();

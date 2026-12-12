@@ -30,7 +30,7 @@ test('Public SEO and AI discovery exclude experiments and demonstration content'
   expect(sitemap.includes('<loc>https://bendavisbuilds.com/writing/</loc>')).toBe(writingIndexable);
   expect((await page.goto('/writing/'))?.status()).toBe(200);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', writingIndexable ? 'index, follow' : 'noindex, nofollow');
-  for (const route of ['/about/test/', '/lab/', '/mentorship/', '/writing/archive/', '/projects/', '/writing/search/', '/writing/sample/', '/writing/technical-sample/', '/writing/archive/sample/']) {
+  for (const route of ['/about/test/', '/lab/', '/mentorship/', '/writing/archive/', '/projects/', '/writing/search/', '/writing/sample/', '/writing/archive/sample/']) {
     expect((await page.goto(route))?.status()).toBe(200);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
   }

@@ -29,7 +29,7 @@ try {
   for(let i=1;i<=6;i++) await writeFile(join(work,`src/content/writing/pagination-fixture-${i}.md`),fixture(`Pagination fixture ${i}`, `publishedAt: "2000-01-0${i}"\n`));
   // Only this throwaway copy gets fixture dates: the selected feature is older than seven dated entries.
   const technicalPath = join(work,'src/content/writing/technical-sample.mdx');
-  const technicalSource = (await readFile(technicalPath,'utf8')).replace('sample: true', 'sample: true\npublishedAt: "1999-12-31"');
+  const technicalSource = (await readFile(join(source,'tests/fixtures/technical-sample.mdx'),'utf8')).replace('sample: true', 'sample: true\npublishedAt: "1999-12-31"');
   await writeFile(technicalPath, technicalSource);
   const valid=build(); assert.equal(valid.status,0,valid.stderr+'\n'+valid.stdout);
   assert.ok(await exists(join(work,'dist/writing/automatic-file/index.html')),'Adding Markdown did not create its route.');

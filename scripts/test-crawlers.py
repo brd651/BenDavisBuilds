@@ -54,9 +54,10 @@ class Crawlers(unittest.TestCase):
             self.assertNotIn(text, (ROOT / 'sitemap.xml').read_text())
 
     def test_non_public_pages_remain_readable_but_noindex(self):
-        for path in ['about/test', 'lab', 'mentorship', 'writing/search', 'writing/sample', 'writing/technical-sample', 'writing/archive/sample']:
+        for path in ['about/test', 'lab', 'mentorship', 'writing/search', 'writing/sample', 'writing/archive/sample']:
             head = Head((ROOT / path / 'index.html').read_text())
             self.assertEqual(head.meta['robots'], 'noindex, nofollow', path)
+        self.assertFalse((ROOT / 'writing/technical-sample').exists())
         for path in ['AGENTS.md', 'agents.txt', 'ai.txt', 'llms-full.txt', '.env']:
             self.assertFalse((ROOT / path).exists(), path)
 

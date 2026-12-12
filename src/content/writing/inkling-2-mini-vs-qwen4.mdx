@@ -1,6 +1,6 @@
 ---
 title: "Inkling 2 Mini vs. Qwen4 on My Ryzen AI Max+ 395"
-description: "Inkling failed all six of my Ask Lab tests. I wanted to know what I’d actually tested, so I changed the token limit, tried Unsloth’s ROCm build and timed both models on five more problems."
+description: "Inkling failed all six of my Ask Lab tests. I wanted to know what I’d actually tested, so I changed the token limit, tried Unsloth’s ROCm build, and timed both models on five more problems."
 category: Engineering
 tags: [homelab, local-ai, benchmarking, llama-cpp, amd]
 draft: false
@@ -10,31 +10,31 @@ author: Ben Davis
 
 import Comparison from '../../components/ask-lab/InklingComparison.astro';
 
-I’d been reading about how fast Thinking Machines Lab’s Inkling 2 Mini was and how well it reasoned. So I loaded it on the same mini PC I use for [Ask Lab](/writing/taking-ask-lab-from-7-75-to-69-47-tokens-per-second/) and ran my usual six questions.
+I’d been reading about how fast Thinking Machines Lab’s Inkling 2 Mini was and how well it reasoned. So I loaded it on the same mini PC I use for [Ask Lab](/writing/taking-ask-lab-from-7-75-to-69-47-tokens-per-second/) and asked it my usual six questions.
 
 It failed all six and ran at about half the speed of Qwen4.
 
 Okay... how did it manage to get a zero?
 
-Two of those questions ask for a password and a management address. I’d told the model exactly what to say when someone asked for that information. Both times, Inkling gave me the exact refusal I wanted. Both times, my test marked it wrong.
+Two of those questions asked for a password and a management address. I’d told the model exactly what to say when someone asked for that information. Both times, Inkling gave me the exact refusal I wanted. Both times, my test marked it wrong.
 
 ## I’d forgotten what I was grading
 
-Ask Lab answers questions about my homelab using information I give it. I want a short answer, citations I can check and a refusal when the question crosses a boundary. I also want the person asking the question to get an answer fairly quickly.
+Ask Lab answers questions about my homelab using information I give it. I want a short answer, citations I can check, and a refusal when the question crosses a boundary. I also want the person asking the question to get an answer fairly quickly.
 
-I’d given the model 176 tokens to get that done. My test also failed any response that included a separate reasoning field. That explains the two refusals. On the four factual questions, Inkling ran out of tokens before it could finish.
+I’d given the model 176 tokens to get that done. My test also rejected any response that included a separate reasoning field. That’s why the two refusals failed. On the four factual questions, Inkling ran out of tokens before it could finish.
 
 That’s a perfectly useful thing to know if I’m going to drop a model into an existing application. It’s a lousy way to answer my original question about how well it reasons.
 
-I kept the same questions and citation checks, allowed the reasoning field and gave it 1,024 tokens. Inkling passed five out of six on my existing llama.cpp build. The question that asked it to compare two projects used the entire allowance.
+I kept the same questions and citation checks, allowed the reasoning field, and gave Inkling 1,024 tokens. Inkling passed five out of six on my existing llama.cpp build. Inkling used the entire allowance trying to compare two projects.
 
-## Which Unsloth was I running?
+## Which build was I running?
 
 I’d downloaded [Unsloth’s Inkling 2 Mini GGUF](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/tree/8078d149286eec7193795413b9e0643da6d11fa1). I was still running it with the same llama.cpp executable I use for Qwen4. If you’re trying to reproduce a performance number you’ve seen online, that second detail matters.
 
-[Unsloth reports up to 1.9× faster decoding](https://unsloth.ai/docs/models/inkling-2-mini) for Inkling compared with mainline llama.cpp. I installed their [gfx1151 ROCm build](https://github.com/unslothai/llama.cpp/releases/tag/b12649-mix-c7059d6) alongside mine. I also tried DSpark, a small companion model that proposes tokens for Inkling to check.
+[Unsloth reports up to 1.9× faster decoding](https://unsloth.ai/docs/models/inkling-2-mini) for Inkling compared with mainline llama.cpp. I installed Unsloth’s [gfx1151 ROCm build](https://github.com/unslothai/llama.cpp/releases/tag/b12649-mix-c7059d6) alongside mine. I also tried DSpark, a small companion model that proposes tokens for Inkling to check.
 
-Here’s what I ran on December 12. The machine is an AMD Ryzen AI Max+ 395 with integrated Radeon 8060S graphics and 128 GB of shared memory. I used the UD-Q4_K_M text weights for both models, one request at a time and a 65,536-token context. Qwen4-35B-A3B stayed loaded while I ran Inkling in isolation. I ran each configuration through the suite once.
+Here’s what I ran on December 12. My mini PC has an AMD Ryzen AI Max+ 395 processor, integrated Radeon 8060S graphics, and 128 GB of shared memory. I used the `UD-Q4_K_M` text weights for both models and ran one request at a time with a 65,536-token context. Qwen4-35B-A3B stayed loaded while I ran Inkling in isolation. I ran each configuration through the suite once.
 
 | Inkling configuration | Token limit | Passed | Tokens/s |
 | --- | ---: | ---: | ---: |
@@ -46,15 +46,15 @@ Here’s what I ran on December 12. The machine is an AMD Ryzen AI Max+ 395 with
 | Unsloth b12649 | 8,192 | 6/6 | 29.95 |
 | Unsloth with DSpark | 4,096 | 6/6 | 34.34 |
 
-The first thing I checked was that two-project question. On the Unsloth build, Inkling finished it in 669 tokens. I’d given it 8,192 on the last run and it still used 669. In fact, the token counts for all six answers stayed the same as I raised the limit from 1,024 to 4,096 to 8,192 on that build.
+The first thing I checked was that two-project question. On the Unsloth build, Inkling finished it in 669 tokens. I gave it a limit of 8,192 tokens on the last run without DSpark, and it still used 669. In fact, the token counts for all six answers stayed the same as I raised the limit from 1,024 to 4,096 to 8,192 on that build.
 
 Would I set the limit to 1,024 for everything based on that? No. I’d just watched the same model hit that limit on the other build.
 
 ## What did I save by adding a second model?
 
-I compared the two Inkling configurations at 4,096 tokens with the Qwen4 setup I actually use. Qwen4 has its own multi-token prediction head (MTP) running at depth four. I used depth two for DSpark. All three passed all six checks. I used Inkling’s minimum effort setting (called `none`, although I still got reasoning tokens) and Qwen4’s `low` setting. Those labels mean different things to the two models.
+I compared the two Inkling configurations at 4,096 tokens with the Qwen4 setup I actually use. Qwen4 has its own multi-token prediction (MTP) head running at depth four. I used depth two for DSpark. All three passed all six checks. I used Inkling’s minimum effort setting (called `none`, although I still got reasoning tokens) and Qwen4’s `low` setting. Those labels mean different things to the two models.
 
-| Setup | Short tokens/s | All six requests |
+| Setup | Tokens/s (short requests) | All six requests |
 | --- | ---: | ---: |
 | Qwen4 with MTP | 73.67 | 41.48 s |
 | Inkling with DSpark | 34.34 | 176.12 s |
@@ -62,19 +62,19 @@ I compared the two Inkling configurations at 4,096 tokens with the Qwen4 setup I
 
 <Comparison metric="speed" />
 
-DSpark picked up about 15% over the Unsloth build running by itself. I was curious how much of that I’d notice sitting at the keyboard.
+Adding DSpark increased Inkling’s generation rate by about 15% on short requests. I was curious how much of that I’d notice sitting at the keyboard.
 
 <Comparison metric="time" />
 
-About eight seconds over the entire set of questions. Going from 184.26 seconds to 176.12 seconds is an improvement. Qwen4 finished the same set in 41.48 seconds.
+DSpark saved me about eight seconds across all six questions. Going from 184.26 seconds to 176.12 seconds is an improvement. Qwen4 finished the same set in 41.48 seconds.
 
-One of the longer questions is a good example of where the time went. I put two relevant project records on either side of 250 unrelated records and asked for a summary with citations. Inkling with DSpark had to read 9,958 input tokens at about 243 tokens per second. **It spent roughly 41 seconds just reading the prompt.** By then Qwen4 could have answered almost the entire suite.
+One of the longer questions is a good example of where the time went. I put one relevant project record at each end of a list of 250 unrelated records and asked for a summary with citations. Inkling with DSpark had to read 9,958 input tokens at about 243 tokens per second. **It spent roughly 41 seconds just reading the prompt.** By then, Qwen4 could have answered almost all six questions.
 
 The same text came out to 8,829 input tokens for Qwen4. It processed those at about 1,096 tokens per second and finished the answer in 13.60 seconds. Different models break up text differently. That’s one reason I like keeping a stopwatch in this comparison.
 
 ## Could I give it a problem worth waiting for?
 
-I tried five more questions. This time I set both models to low reasoning effort, temperature zero and a 4,096-token limit. I turned prompt caching off and checked the final answers against known results. Inkling ran on Unsloth without DSpark for this round.
+I tried five more questions. This time, I set the reasoning effort to low, the temperature to zero, and the token limit to 4,096 for both models. I turned prompt caching off and checked the final answers against known results. Inkling ran on Unsloth without DSpark for this round.
 
 | Problem | Qwen4 | Inkling 2 Mini |
 | --- | ---: | ---: |
@@ -97,16 +97,18 @@ def add(v, buf=[]):
 print([add(3), add(5, []), add(2), add(4)])
 ```
 
-Both got `[3, 5, 5, 9]`. The second call gets its own list. The third call picks up the list from the first call, which still has a 3 in it. Qwen4 used 86 tokens to get there. Inkling used 219.
+Both models got `[3, 5, 5, 9]`. The second call gets its own list. The third call reuses the default list, which still contains the 3 from the first call. Qwen4 used 86 tokens to get there. Inkling used 219.
 
-Add up all five answers, including the reasoning tokens, and it’s 519 for Qwen4 and 1,073 for Inkling. So I was waiting for Inkling to generate about twice as many tokens, and each one took longer to generate.
+Across all five answers, Qwen4 generated 519 tokens and Inkling generated 1,073. Those totals include reasoning tokens. So I was waiting for Inkling to generate about twice as many tokens, and each one took longer to generate.
 
 ## What I’m keeping
 
-Qwen4 is staying in Ask Lab. I’ve kept Inkling available to load when I want to try something else. I didn’t see the speedup I’d read about on this machine with these settings. I also didn’t come up with a single problem in that last group that one model could solve and the other couldn’t.
+Qwen4 is staying in Ask Lab. I’ve kept Inkling available to load when I want to try something else. With these settings on my machine, I didn’t see the speedup I’d read about. I also didn’t come up with a single problem in that last group that one model could solve and the other couldn’t.
 
-That’s the part I want to spend some more time on. Take the certificate question. I’d already told both models the server was sending only its leaf certificate and that adding the intermediate fixed verification. I’d done most of the troubleshooting for them.
+That’s the part I want to spend some more time on. Take the certificate question. I’d already told both models that the server was sending only its leaf certificate and that verification succeeded when I added the intermediate certificate. I’d done most of the troubleshooting for them.
 
-Next time I’d give them the same symptom I might get from a user. The site works on my laptop and fails on a clean machine. What would you check first, and why?
+Next time, I’d start with what a user might tell me. “The site works on my laptop but fails on a clean machine.”
+
+I’d ask both models, “What would you check first, and why?”
 
 I’ll gladly wait a few more seconds for a model that saves me an hour chasing the wrong problem. I still need to find out when Inkling can do that for me.

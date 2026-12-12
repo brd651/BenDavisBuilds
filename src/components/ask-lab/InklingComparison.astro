@@ -1,0 +1,59 @@
+---
+interface Props { metric: 'speed' | 'time' | 'tasks' }
+const {metric} = Astro.props;
+const tasks = metric === 'tasks';
+const speed = metric === 'speed';
+const title = tasks ? 'Five correct answers apiece' : speed ? 'How fast did the tokens come out?' : 'How long did all six answers take?';
+const labels = ['Math', 'Logic', 'Python', 'TLS', 'Planning'];
+const series = tasks ? [
+  {name:'Qwen4', values:[2.13,3.31,1.54,.87,1.63]},
+  {name:'Inkling 2 Mini', values:[5.33,10.83,7.33,4.3,8.24]},
+] : [
+  {name:'Qwen4 · MTP', values:[speed ? 73.67 : 41.48]},
+  {name:'Inkling · DSpark', values:[speed ? 34.34 : 176.12]},
+  {name:'Inkling · no draft', values:[speed ? 29.89 : 184.26]},
+];
+const max = tasks ? 40 : speed ? 80 : 200;
+const unit = speed ? 'tokens/s' : 's';
+const ticks = [0,1,2,3,4].map(i => i * max / 4);
+---
+<figure class="inkling">
+  <figcaption><strong>{title}</strong>
+    <span>{tasks ? 'Each segment adds one task, in table order. Both models ran the same five problems.' : speed ? 'Median generation rate across three short requests. Higher is faster.' : 'Sum of request times, including prompt processing. Shorter is faster.'}</span>
+  </figcaption>
+  <div class="scale" aria-hidden="true">{ticks.map(t => <span>{t}</span>)}</div>
+  {series.map(({name,values},row) => (
+    <div class="row">
+      <div class="label"><span>{name}</span><strong>{values.reduce((a,b)=>a+b,0).toFixed(2)} {unit}</strong></div>
+      <div class="lane" aria-hidden="true">
+        {values.map((value,i) => (
+          <span class="piece" title={tasks ? labels[i] : name} style={`--width:${value/max*100}%;--start:${tasks ? values.slice(0,i).reduce((a,b)=>a+b,0)*100 : speed ? row*120 : 0}ms;--duration:${speed ? 650 : value/max*4000}ms`}></span>
+        ))}
+      </div>
+    </div>
+  ))}
+  <details>
+    <summary>{speed ? 'Compare the rates' : tasks ? 'Replay the five tasks at 10× speed' : 'Replay the six-question totals at 50× speed'}</summary>
+    <p>{speed ? 'These rates count reasoning tokens as well as the final answer.' : 'The replay scales the recorded durations to a common clock. Close and reopen to replay.'}</p>
+  </details>
+</figure>
+<style>
+  .inkling { margin:2rem 0; padding:clamp(.9rem,3vw,1.5rem); border:1px solid var(--bs-border); background:var(--bs-surface); border-radius:.6rem; font-variant-numeric:tabular-nums }
+  figcaption strong,figcaption span {display:block}
+  figcaption span,.scale,details {font-size:.9rem;color:var(--bs-muted)}
+  .scale,.label {display:flex;justify-content:space-between;gap:.2rem;flex-wrap:wrap}
+  .scale {margin-top:1.2rem;font-size:.8rem}
+  .label {font-size:.95rem;margin:.6rem 0 .25rem}
+  .lane {display:flex;background:var(--bs-page);height:1rem;border-radius:.15rem;overflow:hidden}
+  .piece {width:var(--width);background:var(--bs-accentText);transform-origin:left}
+  .piece + .piece {box-shadow:inset 2px 0 var(--bs-page)}
+  .scale + .row .piece {background:var(--bs-muted)}
+  details {margin-top:1.1rem}
+  summary {cursor:pointer;text-decoration:underline;text-underline-offset:.25em;width:fit-content}
+  details p {margin:.6rem 0 0}
+  @media (prefers-reduced-motion:no-preference) {
+    .inkling:has(details[open]) .piece {animation:advance var(--duration) linear var(--start) both}
+  }
+  @keyframes advance {from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  @media (forced-colors:active) {.inkling .row .piece {forced-color-adjust:none;background:CanvasText}}
+</style>

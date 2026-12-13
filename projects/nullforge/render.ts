@@ -99,7 +99,8 @@ export function renderer(canvas: HTMLCanvasElement) {
         preview = mode === "menu" || choose,
         intro = mode === "intro",
         arrival = mode === "arrival",
-        photo = mode === "photo";
+        photo = mode === "photo",
+        confrontation = mode === "talk" && !!target && target === s?.units[4];
       const zone = p.room < 0 ? nearest(p) : facilities[p.room].zone,
         d = districts[zone],
         ep = s ? episodes[s.id] : undefined;
@@ -128,11 +129,16 @@ export function renderer(canvas: HTMLCanvasElement) {
         event,
         mode === "talk",
         options.motion,
+        confrontation,
       );
       const height = p.y + (p.board ? 0.51 + 0.066 * Math.sin(t * 4) : 0);
       models.forEach(({ root, animate }, i) => {
         root.setEnabled(
-          i === role && !intro && !arrival && (mode !== "travel" || !p.board),
+          i === role &&
+            !intro &&
+            !arrival &&
+            !confrontation &&
+            (mode !== "travel" || !p.board),
         );
         if (i !== role) return;
         root.position.set(p.x, height, p.z);
@@ -149,13 +155,17 @@ export function renderer(canvas: HTMLCanvasElement) {
       });
       const ground = floor(p, p.room, p.upper);
       shade.setEnabled(
-        options.shadow && !arrival && !intro && mode !== "travel",
+        options.shadow &&
+          !arrival &&
+          !intro &&
+          !confrontation &&
+          mode !== "travel",
       );
       shade.position.set(p.x, ground + 0.074, p.z);
       shuttle.setEnabled(mode === "travel" && p.board);
       shuttle.position.set(p.x, p.y + 0.63, p.z);
       shuttle.rotation.y = p.heading;
-      board.setEnabled(p.board && mode !== "travel");
+      board.setEnabled(p.board && !confrontation && mode !== "travel");
       board.position.set(p.x, height - 0.14, p.z);
       board.rotation.y = p.heading;
       board.rotation.z = 0.055 * Math.sin(t * 2);
@@ -200,6 +210,12 @@ export function renderer(canvas: HTMLCanvasElement) {
       } else if (mode === "travel") {
         pos.set(p.x - 7, p.y + 5, p.z - 10);
         camera.setTarget(new Vector3(p.x, p.y, p.z));
+      } else if (confrontation) {
+        // Leave the left side for the choices even when approached from behind.
+        camera.fov = 0.94;
+        const offset = Math.min(3.3, 1.73 * engine.getAspectRatio(camera));
+        pos.set(target.x - offset, d.y + 3.95, target.z - 8);
+        camera.setTarget(new Vector3(target.x - offset, d.y + 3.65, target.z));
       } else if (mode === "talk" && target) {
         pos.set(p.x + 3, p.y + 2.25, p.z - 3.8);
         camera.setTarget(new Vector3(target.x, p.y + 1.92, target.z));

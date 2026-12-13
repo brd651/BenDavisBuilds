@@ -301,7 +301,7 @@ export function bot(kind: string, i = 0) {
   for (const s of [-1, 1]) {
     part(root, gold, s * 0.207, 0.13, -0.667, 0.244, 0.082, 0.044).rotation.z =
       s * 0.26;
-    if (boss) {
+    if (boss && i === 0) {
       part(
         root,
         chrome,
@@ -319,7 +319,8 @@ export function bot(kind: string, i = 0) {
           part(root, gold, s * (1.14 + 0.15 * j), -0.68, 0, 0.022, 2.2, 0.022);
       part(root, c, s * 0.46, 0.77, 0, 0.36, 1.14, 0.4, "cone").rotation.z =
         -s * 0.43;
-    } else if (kind === "crawler")
+    } else if (boss) continue;
+    else if (kind === "crawler")
       for (let j = -1; j <= 1; j++)
         part(
           blade,
@@ -362,7 +363,7 @@ export function bot(kind: string, i = 0) {
         0.48,
         "orb",
       );
-  if (boss) {
+  if (boss && i === 0) {
     lathe(
       root,
       ink,
@@ -380,55 +381,184 @@ export function bot(kind: string, i = 0) {
     );
     part(root, c, 0, -0.81, -0.54, 0.53, 0.53, 0.19).rotation.z = 0.78;
     for (let j = 0; j < 8; j++) {
-      const a = j * 0.7854;
-      if (i === 1)
+      part(
+        root,
+        hot,
+        0,
+        1.03 - j * 0.051,
+        0,
+        1.47 + j * 0.09,
+        0.55,
+        1.5,
+        "ring",
+      );
+    }
+  } else if (boss && i === 1) {
+    // Foundry slag, crushing pincers and a rotary lock.
+    part(root, ink, 0, -0.82, 0, 1.92, 1.28, 1.32, "orb");
+    part(root, steel, 0, -0.85, -0.63, 0.94, 0.28, 0.94, "hex").rotation.x =
+      Math.PI / 2;
+    part(root, gold, 0, -0.83, -0.79, 0.27, 0.48, 0.12, "cap");
+    for (const side of [-1, 1]) {
+      part(root, c, side * 1.02, -0.43, 0, 0.94, 0.88, 1.25, "hex");
+      for (const dir of [-1, 1]) {
         part(
           root,
-          c,
-          Math.cos(a) * 0.9,
-          Math.sin(a) * 0.9,
-          0.28,
+          chrome,
+          side * 1.16 + dir * 0.23,
+          -1.02,
+          -0.19,
           0.4,
-          0.91,
-          0.43,
-          "cone",
-        ).rotation.z = a - 1.57;
-      if (i === 2 || i === 0)
-        part(
-          root,
-          i ? gold : hot,
-          0,
-          1.03 - j * 0.051,
-          0,
-          1.47 + j * 0.09,
+          0.77,
           0.55,
-          1.5,
-          "ring",
-        );
-      if (i === 3)
-        part(
-          blade,
-          gold,
-          Math.sin(a) * 1.79,
-          0.37 * Math.sin(a * 2),
-          Math.cos(a) * 1.79,
-          0.34,
-          0.34,
-          0.34,
-          "hex",
-        );
-      if (i === 4)
+          "cone",
+        ).rotation.z = Math.PI - dir * 0.24;
+      }
+    }
+    for (let j = 0; j < 7; j++) {
+      const a = (j - 3) * 0.45;
+      part(
+        root,
+        c,
+        Math.sin(a) * 0.92,
+        Math.cos(a) * 0.92,
+        0.26,
+        0.39,
+        1.07,
+        0.41,
+        "cone",
+      ).rotation.z = -a;
+    }
+  } else if (boss && i === 2) {
+    // Borrowed uniform and a pair of floating duplicate faces.
+    lathe(
+      root,
+      steel,
+      0,
+      0,
+      0,
+      [
+        [-1.66, 0.36],
+        [-1.52, 0.52],
+        [-0.84, 0.5],
+        [-0.61, 0.86],
+        [-0.43, 0.24],
+      ],
+      8,
+    );
+    part(root, ink, 0, 0.58, 0, 1.68, 0.11, 1.6, "tube");
+    part(root, ink, 0, 0.88, 0, 1.08, 0.58, 1.08, "cap");
+    part(root, gold, 0, 0.72, 0, 1.04, 0.1, 1.04, "tube");
+    for (const side of [-1, 1]) {
+      part(
+        root,
+        chrome,
+        side * 0.31,
+        -0.84,
+        -0.52,
+        0.17,
+        0.77,
+        0.16,
+      ).rotation.z = -side * 0.63;
+      part(root, gold, side * 1.04, -0.31, 0.09, 0.84, 1.05, 0.59, "orb");
+      part(root, ink, side * 1.04, -0.24, -0.15, 0.7, 0.32, 0.17, "orb");
+      for (const dx of [-0.14, 0.14])
         part(
           root,
-          gold,
-          Math.cos(a) * 1.15,
-          -1.15,
-          Math.sin(a) * 1.15,
-          0.42,
-          0.64,
-          0.44,
-          "hex",
+          light,
+          side * 1.04 + dx,
+          -0.23,
+          -0.24,
+          0.09,
+          0.14,
+          0.06,
+          "orb",
         );
+    }
+  } else if (boss && i === 3) {
+    // A segmented hive with swept wings and orbiting scouts.
+    for (let j = 0; j < 5; j++)
+      part(
+        root,
+        j % 2 ? gold : ink,
+        0,
+        -0.55 - j * 0.23,
+        0.1 + j * 0.11,
+        1.26 - j * 0.19,
+        0.37,
+        1.18 - j * 0.16,
+        "hex",
+      );
+    for (const side of [-1, 1]) {
+      for (const h of [-1, 1])
+        part(
+          root,
+          h === 1 ? chrome : c,
+          side * 1.02,
+          -0.25 + h * 0.51,
+          0.26,
+          0.61,
+          1.62,
+          0.23,
+          "orb",
+        ).rotation.z = -side * h * 1.03;
+      part(
+        root,
+        ink,
+        side * 0.31,
+        0.76,
+        0,
+        0.083,
+        0.81,
+        0.08,
+        "tube",
+      ).rotation.z = -side * 0.49;
+      part(root, gold, side * 0.51, 1.13, 0, 0.24, 0.24, 0.24, "orb");
+    }
+    for (let j = 0; j < 6; j++) {
+      const a = (j * Math.PI) / 3,
+        x = Math.sin(a) * 1.72,
+        z = Math.cos(a) * 1.72;
+      part(blade, ink, x, -1.19, z, 0.43, 0.38, 0.43, "orb");
+      part(blade, gold, x, -1.16, z, 0.48, 0.11, 0.48, "hex");
+    }
+  } else if (boss) {
+    // A portable vault with a glass spindle and grasping tentacles.
+    part(root, chrome, 0, 0.59, 0, 1.19, 0.16, 1.2, "hex");
+    part(root, c, 0, 0.82, 0, 0.92, 0.93, 0.88, "orb");
+    part(root, ink, 0, -0.63, 0, 1.73, 0.43, 1.65, "hex");
+    part(root, gold, 0, -0.68, 0, 1.87, 0.09, 1.8, "hex");
+    for (let j = 0; j < 6; j++) {
+      const a = (j * Math.PI) / 3;
+      for (let k = 0; k < 5; k++) {
+        const r = 0.81 + 0.15 * Math.sin(k * 1.1);
+        part(
+          root,
+          k === 4 ? gold : k % 2 ? steel : c,
+          r * Math.sin(a + k * 0.15),
+          -0.86 - k * 0.19,
+          r * Math.cos(a + k * 0.15),
+          0.3,
+          0.33,
+          0.32,
+          "orb",
+        );
+      }
+    }
+    for (const side of [-1, 1]) {
+      part(
+        root,
+        steel,
+        side * 1.02,
+        -0.21,
+        0,
+        0.25,
+        1.04,
+        0.25,
+        "tube",
+      ).rotation.z = -side * 0.74;
+      part(root, gold, side * 1.35, 0.33, 0, 0.5, 0.74, 0.52, "hex");
+      part(root, light, side * 1.35, 0.32, -0.24, 0.21, 0.38, 0.12);
     }
   }
   bake(blade);

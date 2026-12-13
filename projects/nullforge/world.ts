@@ -153,6 +153,7 @@ export function city() {
       event?: Incident,
       talk = false,
       reduce = false,
+      confrontation = false,
     ) {
       const zone = p.room < 0 ? nearest(p) : facilities[p.room].zone,
         d = districts[zone],
@@ -339,7 +340,8 @@ export function city() {
             Math.sin(t * 3 + i) * 0.16,
           u.z,
         );
-        b.root.rotation.y = Math.atan2(u.x - p.x, u.z - p.z);
+        b.root.rotation.y =
+          i === 4 && confrontation ? 0.2 : Math.atan2(u.x - p.x, u.z - p.z);
         b.blade.rotation.y =
           u.kind === "crawler" ? 0.32 * Math.sin(t * 12) : t * 2;
         b.shell.material = mat(

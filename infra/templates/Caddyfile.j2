@@ -98,5 +98,6 @@ www.{{ site_domain }} {
 {% if projects_enabled | default(false) %}
 # BEGIN Managed projects host
 {% include 'projects.caddy' %}
+
 # END Managed projects host
 {% endif %}

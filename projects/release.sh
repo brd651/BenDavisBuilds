@@ -14,6 +14,11 @@ version=${3:-$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD)}
 [[ $version =~ ^[0-9]{8}T[0-9]{6}Z-[a-f0-9]+$ ]]
 dest=$root/releases/$app/$version
 case "$op" in
+verify)
+  dest=$("${remote[@]}" "readlink -f $link")
+  [[ ${dest%/*} == "$root/releases/$app" && ${dest##*/} =~ ^[0-9]{8}T[0-9]{6}Z-[a-f0-9]+$ ]]
+  "${remote[@]}" "test -f $dest.verified"
+  ;;
 publish)
   cd "dist/$app"
   test -s index.html && test -d assets && test ! -L assets || exit 1
@@ -33,7 +38,18 @@ prune)
   exit;;
 *) exit 2;;
 esac
-"${remote[@]}" "set -e; exec 9>$root/$app.lock; flock 9; test -f $dest.verified; test -s $dest/index.html; ln -s $dest $link.next-$$; mv -Tf $link.next-$$ $link; readlink $link"
-if [[ ${STAGE_ONLY:-0} != 1 ]]; then
-  "${remote[@]}" "sha256sum $dest/index.html" | cut -d' ' -f1 | grep -Fx "$(curl -fsS --max-time 20 https://projects.bendavisbuilds.com$path | sha256sum | cut -d' ' -f1)"
+if [[ $op != verify ]]; then
+  "${remote[@]}" "set -e; exec 9>$root/$app.lock; flock 9; test -f $dest.verified; test -s $dest/index.html; ln -s $dest $link.next-$$; mv -Tf $link.next-$$ $link; readlink $link"
+fi
+if [[ ${STAGE_ONLY:-0} != 1 || $op == verify ]]; then
+  # Compare exact origin bytes, then check the application markup through
+  # the public edge, which can inject its own scripts before </body>.
+  host=projects.bendavisbuilds.com
+  expected=$("${remote[@]}" "cat $dest/index.html")
+  origin=$("${remote[@]}" "curl -fsS --max-time 20 --resolve $host:443:127.0.0.1 https://$host$path")
+  [[ -n $expected && $origin == "$expected" && $expected == *'</body>'* ]]
+  public=$(curl -fsS --max-time 20 "https://$host$path")
+  prefix=${expected%%</body>*}
+  [[ -n $prefix && $public == "$prefix"* && $public == *'</body>'* ]]
+  printf 'Verified %s%s\n' "$host" "$path"
 fi

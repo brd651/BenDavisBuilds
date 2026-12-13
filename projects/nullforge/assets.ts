@@ -31,7 +31,7 @@ export function mat(c: string) {
     m.specularColor = new Color3(0.39, 0.42, 0.48);
     m.specularPower = 32;
     m.emissiveColor = color.scale(
-      [steel, ink, chrome].includes(c) ? 0.14 : 0.64,
+      [steel, ink, chrome].includes(c) ? 0.12 : 0.3,
     );
     materials.set(c, m);
   }
@@ -55,14 +55,14 @@ export function part(
         ? CreateTorus("rim", {
             diameter: 1,
             thickness: 0.055,
-            tessellation: 32,
+            tessellation: 14,
           })
         : shape === "orb"
-          ? CreateSphere("orb", { segments: 5 })
+          ? CreateSphere("orb", { segments: 3 })
           : CreateCylinder("drum", {
               height: 1,
               diameterTop: shape === "cone" ? 0 : shape === "cap" ? 0.6 : 1,
-              tessellation: shape === "hex" ? 6 : 12,
+              tessellation: shape === "hex" ? 6 : 14,
             });
   m.scaling.set(w, h, d);
   m.position.set(x, y, z);
@@ -84,100 +84,199 @@ export function merge(root: Node3) {
       m.setParent(root);
     }
 }
-export function hero(i: number) {
-  const root = group(),
-    body = group(root),
-    c = roles[i].color;
-  const head = group(body, 0, 2.06, 0);
-  part(body, ink, 0, 1.2, 0, 0.54, 0.67, 0.45, "cap");
-  part(body, c, 0, 1.49, 0, 0.94, 0.62, 0.58, "cap").rotation.z = Math.PI;
-  part(body, chrome, 0, 1.14, 0, 0.63, 0.12, 0.53, "hex");
-  part(body, ink, 0, 1.5, -0.29, 0.46, 0.58, 0.23, "hex");
-  part(body, c, 0, 1.5, -0.426, 0.22, 0.23, 0.06).rotation.z = 0.78;
-  part(head, c, 0, 0, 0, 0.82, 0.76, 0.75, "orb");
-  part(head, ink, 0, -0.01, 0.12, 0.86, 0.43, 0.72, "orb");
-  part(head, light, 0, 0.01, 0.423, 0.52, 0.086, 0.12);
-  part(head, chrome, 0, -0.23, 0.18, 0.52, 0.2, 0.46, "hex");
-  const limbs = [-1, 1].map((s) => {
-    const arm = group(body, s * 0.52, 1.64),
-      leg = group(body, s * 0.224, 1);
-    part(arm, ink, 0, -0.34, 0, 0.22, 0.66, 0.24, "tube");
-    part(arm, c, 0, 0, 0, i === 0 ? 0.58 : 0.4, 0.4, 0.51, "cap");
-    part(arm, chrome, 0, -0.51, 0, 0.355, 0.36, 0.35, "hex");
-    part(arm, ink, 0, -0.77, 0.06, 0.31, 0.31, 0.32, "orb");
-    part(leg, ink, 0, -0.38, 0, 0.29, 0.76, 0.31, "tube");
-    part(leg, c, 0, -0.65, 0, 0.4, 0.47, 0.41, "cap");
-    part(leg, ink, 0, -0.895, 0.08, 0.415, 0.25, 0.64);
-    part(leg, light, 0, -0.94, -0.24, 0.27, 0.06, 0.03);
-    if (i === 0) part(arm, chrome, s * 0.15, -0.44, 0, 0.17, 0.57, 0.51, "hex");
-    if (i === 1)
-      part(head, c, s * 0.31, 0.29, -0.1, 0.18, 0.67, 0.25, "cone").rotation.z =
-        -s * 0.39;
-    if (i === 2) {
-      part(head, gold, s * 0.397, 0, 0, 0.24, 0.42, 0.42, "hex").rotation.z =
-        1.57;
-      part(body, steel, s * 0.29, 1.57, -0.375, 0.215, 0.81, 0.31, "tube");
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import "@babylonjs/core/Engines/Extensions/engine.dynamicTexture";
+import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
+// A turned profile. Doubled rings create machined lips and stepped collars.
+export function lathe(
+  p: Node3,
+  c: string,
+  x: number,
+  y: number,
+  z: number,
+  profile: number[][],
+  sides = 16,
+  squash = 1,
+) {
+  const data = new VertexData(),
+    positions: number[] = [],
+    indices: number[] = [],
+    normals: number[] = [],
+    uvs: number[] = [];
+  for (let j = 0; j < profile.length; j++) {
+    const [height, r] = profile[j];
+    for (let i = 0; i <= sides; i++) {
+      const angle = (i * 2 * Math.PI) / sides;
+      positions.push(Math.cos(angle) * r, height, Math.sin(angle) * r * squash);
+      uvs.push(i / sides, j / (profile.length - 1));
+      const a = j * (sides + 1) + i,
+        b = a + sides + 1;
+      if (j < profile.length - 1 && i < sides)
+        indices.push(a, a + 1, b, b, a + 1, b + 1);
     }
-    if (i === 3)
-      part(body, c, s * 0.34, 1.58, -0.34, 0.22, 1.15, 0.16, "cap").rotation.z =
-        -s * 0.58;
-    return { arm, leg, s };
-  });
-  if (i === 0) part(head, chrome, 0, 0.28, -0.05, 0.14, 0.37, 0.56);
-  if (i === 3) part(head, gold, 0, 0.5, 0, 0.94, 1, 0.94, "ring");
-  let phase = 0,
-    blend = 0;
-  return {
-    root,
-    animate(t: number, dt: number, speed: number, jump: boolean, cast: number) {
-      blend += (speed - blend) * Math.min(1, dt * 12);
-      phase += dt * (5 + blend * 6);
-      body.position.y =
-        0.034 * Math.sin(t * (2 + i * 0.32)) +
-        0.09 * Math.abs(Math.sin(phase)) * blend;
-      head.rotation.y = Math.sin(t * 1.5) * 0.11;
-      body.rotation.x = blend * 0.17;
-      for (const { arm, leg, s } of limbs) {
-        const step = s * Math.sin(phase) * blend;
-        leg.rotation.x = jump ? s * 0.63 : step;
-        arm.rotation.x =
-          cast > 0 ? 1.5 + Math.sin(cast * 8) * 0.25 : jump ? -0.8 : -step;
-        arm.rotation.z =
-          s *
-          (0.13 +
-            (jump
-              ? 0.74
-              : cast > 0
-                ? 0.28 + i * 0.12
-                : 0.03 * Math.sin(t * 3)));
-      }
-    },
-  };
-}
-export function bot(kind: string) {
-  const root = group(),
-    boss = kind === "puppeteer",
-    swarm = kind === "swarm",
-    c = boss ? "#ae48ff" : kind === "agent" ? light : hot;
-  const shell = part(root, c, 0, 0, 0, 1, 1.12, 1, "cap");
-  part(root, ink, 0, 0.11, 0, 1.13, 0.45, 1.13, "hex");
-  part(root, gold, 0, 0.1, -0.53, 0.56, 0.12, 0.12);
-  part(root, chrome, 0, -0.58, 0, 0.63, 0.2, 0.63, "tube");
-  for (const s of [-1, 1]) {
-    part(root, c, s * 0.67, 0, 0, 0.31, 0.58, 0.43, "orb");
-    if (boss) {
-      part(root, ink, 0, -0.93, 0, 1.52, 1.2, 1.47, "cap");
-      part(root, hot, s * 0.39, 0.77, 0, 0.31, 0.88, 0.33, "cone").rotation.z =
-        -s * 0.35;
-      part(root, chrome, s * 0.87, 0.23, 0, 0.89, 0.18, 0.2).rotation.z =
-        s * 0.58;
-      part(root, hot, s * 1.28, 0.54, 0, 0.43, 0.47, 0.43, "hex");
-      for (let j = 0; j < 3; j++)
-        part(root, gold, s * (1.14 + j * 0.14), -0.38, 0, 0.022, 1.7, 0.022);
-    } else if (swarm || kind === "infiltrator")
-      part(root, ink, s * 0.66, 0.38, 0, 0.29, 0.92, 0.31, "cone").rotation.z =
-        -s * 0.85;
   }
-  root.scaling.setAll(boss ? 1.85 : swarm ? 0.48 : 0.79);
-  return { root, shell };
+  VertexData.ComputeNormals(positions, indices, normals);
+  Object.assign(data, { positions, indices, normals, uvs });
+  const m = new Mesh("turned");
+  data.applyToMesh(m);
+  m.parent = p;
+  m.position.set(x, y, z);
+  m.material = mat(c);
+  m.isPickable = false;
+  return m;
+}
+const prints = new Map<string, StandardMaterial>();
+function paint(label: string, tint: string, tile = false) {
+  const id = label + tint;
+  if (prints.has(id)) return prints.get(id)!;
+  const tex = new DynamicTexture(
+    id,
+    { width: 512, height: tile ? 512 : 128 },
+    undefined,
+    true,
+  );
+  const ctx = tex.getContext() as CanvasRenderingContext2D;
+  ctx.fillStyle = tile ? "#34456c" : "#101d41";
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = tile ? "#192744" : tint;
+  ctx.strokeRect(4, 4, 504, tile ? 504 : 120);
+  if (tile) {
+    ctx.strokeStyle = "#65779d";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(10, 10, 492, 492);
+    for (const x of [24, 488])
+      for (const y of [24, 488]) {
+        ctx.fillStyle = "#152840";
+        ctx.fillRect(x - 5, y - 5, 10, 10);
+      }
+    for (let i = 0; i < 9; i++) {
+      ctx.fillStyle = i === 0 ? tint : "#223251";
+      ctx.fillRect(60 + i * 15, 37, 10, 18);
+    }
+    ctx.strokeStyle = "#41557d";
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(0, 225);
+    ctx.lineTo(145, 225);
+    ctx.lineTo(202, 282);
+    ctx.lineTo(512, 282);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = tint;
+    ctx.fillRect(18, 16, 8, 96);
+    ctx.fillStyle = "#f0faff";
+    ctx.font = "bold 72px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(label, 260, 89, 432);
+  }
+  tex.update();
+  const m = new StandardMaterial(id);
+  m.diffuseTexture = tex;
+  m.emissiveColor = tile ? new Color3(0.065, 0.08, 0.13) : Color3.White();
+  if (!tile) {
+    m.emissiveTexture = tex;
+    m.disableLighting = true;
+  }
+  m.specularColor = new Color3(0.22, 0.24, 0.32);
+  prints.set(id, m);
+  return m;
+}
+export function deck(p: Node3, c: string, w: number, d: number, y = 0) {
+  const m = part(p, steel, 0, y - 0.38, 0, w, 0.75, d);
+  m.material = paint("floor" + w, c, true);
+  const tex = (m.material as StandardMaterial).diffuseTexture as DynamicTexture;
+  tex.wrapU = tex.wrapV = 1;
+  tex.uScale = w / 4;
+  tex.vScale = d / 4;
+  return m;
+}
+export function sign(
+  p: Node3,
+  label: string,
+  c: string,
+  x: number,
+  y: number,
+  z: number,
+  width: number,
+) {
+  const m = CreatePlane("sign", {
+    width,
+    height: width / 4,
+    sideOrientation: Mesh.DOUBLESIDE,
+  });
+  m.position.set(x, y, z);
+  m.parent = p;
+  m.material = paint(label, c);
+  m.isPickable = false;
+  return m;
+}
+export function consoleUnit(p: Node3, x: number, z: number, c: string) {
+  const n = group(p, x, 0, z);
+  lathe(
+    n,
+    steel,
+    0,
+    0,
+    0,
+    [
+      [0, 0.92],
+      [0.14, 0.92],
+      [0.26, 0.67],
+      [0.89, 0.54],
+      [1, 0.9],
+      [1.2, 0.9],
+      [1.26, 0],
+    ],
+    8,
+    0.7,
+  );
+  part(n, ink, 0, 1.64, 0.12, 1.53, 0.92, 0.16).rotation.x = 0.24;
+  for (let i = 0; i < 4; i++)
+    part(
+      n,
+      i === 0 ? gold : c,
+      -0.25 + i * 0.09,
+      1.39 + i * 0.14,
+      -0.06 - i * 0.03,
+      0.57 + i * 0.16,
+      0.06,
+      0.04,
+    );
+  for (let i = 0; i < 6; i++)
+    part(
+      n,
+      i % 3 ? light : gold,
+      -0.54 + i * 0.2,
+      1.3,
+      -0.36,
+      0.12,
+      0.05,
+      0.15,
+    );
+  return n;
+}
+// Keep moving joints separate, but bake the paint of rigid parts into vertex colors.
+export function bake(joint: Node3, skip: Mesh[] = []) {
+  const pieces = joint
+    .getChildMeshes(true)
+    .filter((m) => !skip.includes(m as Mesh)) as Mesh[];
+  if (pieces.length < 2) return;
+  const paint = mat("#ffffff");
+  paint.emissiveColor.set(0.055, 0.055, 0.055);
+  for (const mesh of pieces) {
+    const color = (mesh.material as StandardMaterial).diffuseColor;
+    const buffer = new Float32Array(mesh.getTotalVertices() * 4);
+    for (let j = 0; j < buffer.length; j += 4) {
+      buffer[j] = color.r;
+      buffer[j + 1] = color.g;
+      buffer[j + 2] = color.b;
+      buffer[j + 3] = 1;
+    }
+    mesh.setVerticesData("color", buffer);
+    mesh.material = paint;
+  }
+  const merged = Mesh.MergeMeshes(pieces, true, true)!;
+  merged.setParent(joint);
 }

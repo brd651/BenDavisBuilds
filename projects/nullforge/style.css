@@ -3,22 +3,30 @@
 }
 :root {
   color-scheme: dark;
-  --ice: #80fff4;
-  --sun: #ffcf74;
-  --glass: rgba(10, 18, 52, 0.93);
-  font: 17px/1.45 system-ui;
-  color: #f2f7ff;
+  --ice: #83fff2;
+  --sun: #ffce71;
+  --glass: #081834ec;
+  --rim: #7197c6;
+  color: #effaff;
+  font: 16px/1.43 system-ui;
 }
 body {
   margin: 0;
-  background: linear-gradient(
-    #272469,
-    #8a74da 30%,
-    #ffa779 55%,
-    #5141a5 72%,
-    #232653
-  );
+  min-height: 100dvh;
   overflow: hidden;
+  background: linear-gradient(
+    #26267d,
+    #9c88ee 24%,
+    #ffc39d 51%,
+    #6874db 75%,
+    #253577
+  );
+}
+body[data-sky="alert"] {
+  background: linear-gradient(#592886, #f85783 35%, #ffbc64 55%, #442477);
+}
+body[data-sky="deep"] {
+  background: #362947;
 }
 #world,
 main,
@@ -32,40 +40,52 @@ main,
 main {
   display: flex;
   align-items: center;
-  padding: 4vw;
-  background: linear-gradient(90deg, #080f36a8, transparent 85%);
+  padding: 3vw 5vw;
+  background: linear-gradient(90deg, #060d35b8, transparent 75%);
 }
 [hidden] {
   display: none !important;
 }
 section {
-  width: min(510px, 100%);
-  max-height: 95dvh;
+  width: min(43vw, 560px);
+  max-height: 94dvh;
   overflow: auto;
-  background: var(--glass);
-  border-top: 3px solid var(--ice);
-  box-shadow: 0 20px 64px #14133560;
-  padding: clamp(17px, 3vw, 38px);
-  border-radius: 4px 36px 4px 4px;
+  background: linear-gradient(128deg, #213b63f5, #0a1733f1 66%);
+  border: 2px solid var(--rim);
+  border-top: 5px solid var(--ice);
+  box-shadow:
+    inset 0 0 0 5px #0b1e3b,
+    0 18px 55px #16173766;
+  padding: clamp(19px, 2.5vw, 34px);
+  border-radius: 6px 48px 6px 22px;
 }
 h1 {
-  font: bold italic clamp(28px, 4.2vw, 60px)/0.98 system-ui;
-  letter-spacing: -0.055em;
+  font: 950 italic clamp(30px, 3.7vw, 64px)/1 system-ui;
+  letter-spacing: -0.054em;
   text-transform: uppercase;
-  margin: 0.28em 0 0.43em;
+  margin: 0.25em 0 0.4em;
   text-wrap: balance;
+  text-shadow: 0 4px #224473;
+}
+main[data-mode="menu"] h1 {
+  font-size: clamp(32px, 5.18vw, 84px);
+  background: linear-gradient(white 18%, #72b7da 50%, #f0fffc 54%, #6de2fc);
+  color: transparent;
+  background-clip: text;
+  text-shadow: none;
+  filter: drop-shadow(3px 5px #152448);
 }
 small,
 strong,
 #prompt {
   color: var(--sun);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
-  font: bold 15px/1.45 monospace;
+  font: bold 14px/1.5 monospace;
 }
 p {
-  margin: 12px 0;
-  color: #e1e7ff;
+  margin: 5px 0 11px;
+  color: #e3eeff;
   white-space: pre-line;
 }
 #items {
@@ -81,12 +101,13 @@ label,
 button,
 select,
 a {
-  font: 600 16px system-ui;
+  font: 650 16px system-ui;
   color: inherit;
-  padding: 11px 14px;
-  background: #223665;
-  border: 1px solid #758ccc;
-  border-radius: 4px;
+  padding: 10px 13px;
+  background: linear-gradient(#355689, #1a3461);
+  border: 1px solid var(--rim);
+  border-bottom-width: 3px;
+  border-radius: 3px 13px 4px 4px;
   cursor: pointer;
   text-decoration: none;
   text-align: left;
@@ -101,7 +122,7 @@ a:hover,
   outline-offset: 1px;
 }
 button:disabled {
-  opacity: 0.62;
+  opacity: 0.68;
   cursor: default;
 }
 a {
@@ -113,12 +134,11 @@ label {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 4px 0;
 }
 input {
   accent-color: var(--ice);
-  height: 25px;
-  max-width: 42%;
+  height: 24px;
+  max-width: 46%;
 }
 #hud {
   pointer-events: none;
@@ -126,60 +146,90 @@ input {
 }
 #hud > * {
   position: absolute;
-  padding: 10px 16px;
-  border-radius: 6px;
+  padding: 9px 14px;
+  border-radius: 4px 18px 4px 12px;
   background: var(--glass);
-  max-width: 58%;
+  max-width: 52%;
   left: 50%;
   transform: translateX(-50%);
+  border-left: 3px solid var(--ice);
 }
 #hud > aside {
-  left: 18px;
-  top: 18px;
+  left: 16px;
+  top: 16px;
   text-align: left;
   transform: none;
+  font-size: 14px;
 }
-meter {
-  width: 100%;
-  accent-color: var(--ice);
+#charge {
+  color: var(--ice);
+  font: 700 14px monospace;
+  margin-top: 4px;
 }
 #hud > #radar {
   left: auto;
-  right: 18px;
-  top: 18px;
+  right: 15px;
+  top: 15px;
   transform: none;
   border-radius: 50%;
   padding: 0;
-  width: 156px;
+  width: 145px;
+  border: 2px solid var(--rim);
 }
 #goal {
-  top: 18px;
-  max-width: 39% !important;
+  top: 16px;
+  max-width: 40% !important;
+  white-space: pre-line;
 }
 #prompt {
-  bottom: 86px;
+  bottom: 85px;
 }
 #toast {
-  bottom: 142px;
+  bottom: 139px;
 }
 #hud > :empty:not(canvas) {
   display: none;
 }
 #bar {
-  bottom: 18px;
+  bottom: 16px;
   white-space: pre-line;
-  font-size: 15px;
-  min-width: 55%;
+  font-size: 14px;
+  min-width: 53%;
 }
-#bar b {
-  color: var(--ice);
+#items canvas {
+  width: min(100%, 42vh);
+  margin: auto;
+  display: block;
 }
-@media (max-width: 940px) {
+main[data-mode="map"] section {
+  width: min(74vw, 850px);
+}
+main[data-mode="map"] button {
+  flex: 1 0 28%;
+}
+main[data-mode="arrival"],
+main[data-mode="intro"],
+main[data-mode="travel"] {
+  align-items: end;
+  background: none;
+}
+main[data-mode="arrival"] h1,
+main[data-mode="intro"] h1,
+main[data-mode="travel"] h1 {
+  font-size: 27px;
+}
+main[data-mode="arrival"] section,
+main[data-mode="intro"] section,
+main[data-mode="travel"] section {
+  padding: 15px 24px;
+}
+@media (max-width: 960px) {
   #hud > #radar {
-    width: 106px;
+    width: 100px;
   }
-  #goal {
-    top: 119px;
+  #hud > #goal {
+    top: 118px;
+    max-width: 78% !important;
   }
   #bar {
     min-width: 94%;
@@ -187,41 +237,27 @@ meter {
   #hud {
     font-size: 14px;
   }
+  section {
+    width: 49vw;
+  }
 }
-@media (max-height: 590px) {
+@media (max-width: 650px) {
+  section {
+    width: 100%;
+  }
+}
+@media (max-height: 600px) {
   section {
     padding: 14px;
   }
   button,
   a {
-    padding: 7px;
+    padding: 6px;
   }
   #prompt {
-    bottom: 75px;
+    bottom: 71px;
   }
   #toast {
-    bottom: 120px;
-  }
-}
-body {
-  min-height: 100dvh;
-}
-#goal {
-  white-space: pre-line;
-  font-size: 15px;
-}
-@media (min-width: 941px) {
-  #hud > #goal {
-    width: 40%;
-  }
-}
-@media (max-width: 1040px) {
-  section {
-    width: min(44vw, 480px);
-  }
-}
-@media (max-width: 700px) {
-  section {
-    width: 100%;
+    bottom: 116px;
   }
 }

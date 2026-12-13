@@ -41,3 +41,35 @@ export function play(sound: keyof typeof tunes | number, volume: number) {
     osc.stop(start + duration);
   });
 }
+export function score(
+  step: number,
+  zone: number,
+  mode: string,
+  episode: number,
+  volume: number,
+) {
+  const ctx = audio;
+  if (!ctx || !volume) return;
+  const notes =
+    mode === "menu"
+      ? [0, 7, 12, 14, 15, 12, 7, 3]
+      : episode >= 0
+        ? [0, 0, 3, 7, 1, 8, 6, 3]
+        : [0, 7, 12, 16, 9, 7, 4, 11];
+  const base = episode >= 0 ? 92 + episode * 7 : 130 + zone * 6;
+  for (const layer of [0, 1]) {
+    if (layer && step % 4) continue;
+    const osc = ctx.createOscillator(),
+      env = ctx.createGain(),
+      t = ctx.currentTime;
+    osc.type = layer ? "triangle" : episode < 0 ? "sine" : "square";
+    osc.frequency.value = layer ? base / 2 : base * 2 ** (notes[step % 8] / 12);
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(0.052 * volume + 0.0001, t + 0.026);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + (layer ? 1.26 : 0.34));
+    osc.connect(env);
+    env.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 1.28);
+  }
+}

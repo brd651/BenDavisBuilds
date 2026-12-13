@@ -1,202 +1,397 @@
 export type Point = { x: number; z: number };
 export const distance = (a: Point, b: Point) =>
   Math.hypot(a.x - b.x, a.z - b.z);
+export const difficulties = ["Explorer", "Practitioner", "Expert"];
 export const roles = [
   {
     name: "Guardian",
-    color: "#13cadb",
+    alias: "Rook",
+    color: "#16c7ce",
     line: "I keep the good traffic moving.",
-    skills: [
-      "Traffic scanner",
-      "Firewall barrier",
-      "Segmentation gate",
-      "Connection block",
-      "Energy shield",
-    ],
+    bio: "Once a ferry pilot, Rook joined the Guardians after a blackout stranded a school convoy. Heavy armor, long shields, slower board.",
+    skills: ["Traffic scan", "Barrier", "Contain", "Repair", "Segment"],
   },
   {
     name: "Sentinel",
-    color: "#c384ff",
-    line: "Every signal leaves a trail.",
-    skills: [
-      "Threat scanner",
-      "Hostile tracking",
-      "Quarantine field",
-      "Evidence capture",
-      "Malware containment",
-    ],
+    alias: "Vela",
+    color: "#bd7bfa",
+    line: "I remember every face on this line.",
+    bio: "A night courier trained by Iris. Vela sees through disguises and tracks distant signals but carries less armor.",
+    skills: ["Trace", "Barrier", "Quarantine", "Repair", "Reveal"],
   },
   {
     name: "Engineer",
+    alias: "Kit",
     color: "#ff9039",
-    line: "Give me a minute with that policy.",
-    skills: [
-      "Agent inspection",
-      "Policy shield",
-      "Integrity validation",
-      "Tool restriction",
-      "System repair",
-    ],
+    line: "It worked before the last rebuild. Let’s find out why.",
+    bio: "A salvager from below the city. Kit can repair an entire cluster at once but spends extra charge on shields.",
+    skills: ["Integrity", "Barrier", "Contain", "Rebuild", "Patch field"],
   },
   {
     name: "Administrator",
-    color: "#90ed59",
-    line: "Who authorized this request?",
-    skills: [
-      "Identity scanner",
-      "Permission override",
-      "Credential revocation",
-      "Service restoration",
-      "Stabilize infrastructure",
-    ],
+    alias: "Sol",
+    color: "#8cdf56",
+    line: "Who approved the change?",
+    bio: "A former vault keeper who left the Registry to find a missing apprentice. Fast recharge, shorter range.",
+    skills: ["Verify", "Barrier", "Revoke", "Repair", "Suspend"],
   },
 ];
-export const districts = [
-  {
-    name: "Mission Control",
-    x: 0,
-    z: 0,
-    tint: "#4deafa",
-    resident: "Quill",
-    tip: "I coordinate the city. Follow the northbound packets to Intelligence, or use M to travel.",
-  },
-  {
-    name: "AI01 • Intelligence",
-    x: 0,
-    z: 36,
-    tint: "#fdb64c",
-    resident: "Luma",
-    tip: "We process documents in the model chambers. Only the policy desk can authorize a tool.",
-  },
-  {
-    name: "HV01 • Compute",
-    x: -36,
-    z: 0,
-    tint: "#89fa94",
-    resident: "Pip",
-    tip: "A hypervisor divides capacity among virtual machines. Those spinning racks share one pool.",
-  },
-  {
-    name: "Border Security",
-    x: 36,
-    z: 0,
-    tint: "#ff8a62",
-    resident: "Relay",
-    tip: "This gateway screens packets both ways. Closing it would strand legitimate requests too.",
-  },
-  {
-    name: "Operations Watchtower",
-    x: 0,
-    z: -36,
-    tint: "#d599ff",
-    resident: "Iris",
-    tip: "Our patrols compare activity to a baseline. A spike alone is never proof of compromise.",
-  },
-];
-export const fixtures = [
-  ["Dispatch", "Navigation", "Briefing"],
-  ["MCP station", "Policy desk", "Data vault"],
-  ["VM foundry", "Capacity pool", "Hypervisor"],
-  ["Packet inspection", "Firewall", "Gateway"],
-  ["Monitor", "Broadcast", "Drone dock"],
-];
-export const notes = [
-  [
-    "Select a simulation.",
-    "Jump to a district.",
-    "Inspect the request before you isolate an agent. Keep essential services running.",
-  ],
-  [
-    "The Model Context Protocol connects an application to tools. The server must check every operation.",
-    "A document cannot grant permission. Require an independent approval for sensitive actions.",
-    "Only approved jobs may read this synthetic archive.",
-  ],
-  [
-    "Virtual machines run isolated workloads on shared hardware.",
-    "If a job consumes the entire pool, unrelated services can slow down.",
-    "The hypervisor assigns memory and CPU to guests.",
-  ],
-  [
-    "Compare the source and destination with the expected flow.",
-    "A narrow rule keeps unrelated sessions open.",
-    "This route joins fictional districts. Watch the two lanes.",
-  ],
-  [
-    "Correlate health indicators with recent changes.",
-    "An alert sends responders to the affected district.",
-    "Patrols carry observations back to the tower.",
-  ],
-];
-export const terminals = districts.flatMap((d, i) =>
-  fixtures[i].map((name, j) => ({
-    name,
-    x: d.x + [-6, 6, 0][j],
-    z: d.z + [0, 0, 9][j],
-    note: notes[i][j],
-  })),
-);
-export const difficulties = ["Explorer", "Practitioner", "Expert"];
-export type Kind = "agent" | "infiltrator" | "swarm" | "puppeteer";
-export type Unit = Point & {
-  name: string;
-  kind: Kind;
-  bad: boolean;
-  held: boolean;
-  scanned: boolean;
-  active: boolean;
-  spawn: number;
-  goal: number;
-};
-export type Scenario = {
-  id: string;
-  title: string;
-  brief: string;
-  zone: number;
-  deadline: number;
-  spread: number;
-  units: Unit[];
-  lesson: string;
-};
-function unit(
+function district(
   name: string,
-  kind: Kind,
+  code: string,
   x: number,
   z: number,
-  spawn = 0,
-  goal = 0,
-  bad = true,
-): Unit {
+  tint: string,
+  haze: string,
+  resident: string,
+  job: string,
+  tip: string,
+  feature: string,
+  artifact: string,
+) {
   return {
     name,
-    kind,
-    x,
-    z,
-    spawn,
-    goal,
-    bad,
-    held: false,
-    scanned: false,
-    active: !spawn,
+    code,
+    x: x * 64,
+    z: z * 64,
+    y: code === "DEEP" ? -10 : 0,
+    tint,
+    haze,
+    resident,
+    job,
+    tip,
+    feature,
+    artifact,
   };
 }
-export const puppet: Scenario = {
-  id: "puppeteer",
-  title: "The Puppeteer • Defend AI01",
-  zone: 1,
-  deadline: 210,
-  spread: 48,
-  brief:
-    "An agent read a document and requested a restricted export. Head north to AI01. Find the request, trace its authority and cut the Puppeteer’s strings. Keep the archive safe.",
-  units: [
-    unit("Echo", "agent", 0, 30),
-    unit("Mica", "agent", 4, 32, 0, 1, false),
-    unit("Tern", "agent", -5, 40, 0, 2, false),
-    unit("Thread", "infiltrator", 9, 42, 12),
-    ...[-1, 0, 1].map((n, i) =>
-      unit("Fray " + (i + 1), "swarm", -8 + n * 2, 29, 24, 2),
-    ),
-    unit("Puppeteer", "puppeteer", 0, 41),
-  ],
-  lesson:
-    "Indirect prompt injection occurs when an agent treats outside content as instructions. Check authority at the tool boundary. Isolation limits spread, but restoring an agent while its excessive access remains can restart the incident.",
+export const districts = [
+  district(
+    "Mission Control",
+    "CORE",
+    0,
+    0,
+    "#53e5fc",
+    "#9699df",
+    "Quill",
+    "Guardian mentor",
+    "Every citizen carries a job between districts. We guard the routes and help them get home. Iris saw a strange seal on the last train.",
+    "Beacon Spire",
+    "Quill’s badge • The first Guardians were dispatchers. They kept recovery routes open.",
+  ),
+  district(
+    "AI01 Intelligence",
+    "AI01",
+    0,
+    1,
+    "#ffa847",
+    "#bd93d9",
+    "Luma",
+    "Researcher",
+    "An agent can request a tool. The service decides what that request is allowed to do. Sol checks the grants.",
+    "Inference Gardens",
+    "Model card • A model and its tool permissions can change independently.",
+  ),
+  district(
+    "HV01 Compute",
+    "HV01",
+    -1,
+    0,
+    "#f58a36",
+    "#b59888",
+    "Pip",
+    "Machinist",
+    "These guests share a hypervisor. Kit taught me to isolate one failed guest without freezing every workshop.",
+    "Steam Exchange",
+    "Allocation wheel • Reserve capacity for recovery even when every guest is busy.",
+  ),
+  district(
+    "Border Security",
+    "GATE",
+    1,
+    0,
+    "#ff6258",
+    "#909bcf",
+    "Relay",
+    "Inspector",
+    "Gold lanes carry replies, blue lanes carry requests. Pip needs both. A closed gate counts as downtime.",
+    "Twin Locks",
+    "Counter ring • A rate limit can protect capacity while legitimate traffic continues.",
+  ),
+  district(
+    "Operations Watch",
+    "EYES",
+    0,
+    -1,
+    "#cf96ff",
+    "#947bc4",
+    "Iris",
+    "Investigator",
+    "Two alerts can share one cause. Compare their times before you declare two incidents. Quill keeps the dispatch log.",
+    "Listening Array",
+    "Clock crystal • Synchronized timestamps make it possible to reconstruct a timeline.",
+  ),
+  district(
+    "Enterprise Simulation",
+    "BIZ",
+    1,
+    1,
+    "#47e2b8",
+    "#88b4d8",
+    "Marin",
+    "Clerk",
+    "Our training offices run fictional workdays. I send summaries to Luma, never the original records.",
+    "Mercantile Row",
+    "Shipping label • Data classification travels with the record, even inside an archive.",
+  ),
+  district(
+    "Identity & Trust",
+    "SEAL",
+    -1,
+    1,
+    "#ffd772",
+    "#c59aa2",
+    "Orrin",
+    "Registrar",
+    "A valid certificate establishes a binding to a key. The vault still checks what the holder may do. Sol wrote that rule.",
+    "Hall of Seals",
+    "Broken seal • Revocation matters even if a certificate has time left.",
+  ),
+  district(
+    "Engineering",
+    "BUILD",
+    1,
+    -1,
+    "#67d9ff",
+    "#819aaf",
+    "Weld",
+    "Builder",
+    "The workshop checks each artifact before release. Pip keeps a known good version ready for rollback.",
+    "Assembly Quay",
+    "Signed manifest • Verify the signature and the artifact digest before deployment.",
+  ),
+  district(
+    "The Undercore",
+    "DEEP",
+    -1,
+    -1,
+    "#ff496d",
+    "#53406e",
+    "Ash",
+    "Salvager",
+    "These ruins are city folklore. I found five messages here, all signed by an empty circle. Ask Quill about the sixth.",
+    "The Lost Switch",
+    "Ghost spool • A voice whispers, “Five diversions. One door left unguarded.”",
+  ),
+];
+export const at = (zone: number, x = 0, z = 0) => ({
+  x: districts[zone].x + x,
+  z: districts[zone].z + z,
+});
+export const nearest = (p: Point) =>
+  districts.reduce(
+    (best, d, i) => (distance(d, p) < distance(districts[best], p) ? i : best),
+    0,
+  );
+export const routes = districts.flatMap((a, i) =>
+  districts.flatMap((b, j) =>
+    i < j && distance(a, b) === 64 ? [{ i, j, a, b }] : [],
+  ),
+);
+function facility(
+  zone: number,
+  name: string,
+  person: string,
+  consoleName: string,
+  lesson: string,
+  practice: string,
+  choices: string[],
+  correct: number,
+  slot = 0,
+) {
+  return {
+    zone,
+    name,
+    person,
+    consoleName,
+    lesson,
+    practice,
+    choices,
+    correct,
+    slot,
+    ...at(zone, [0, -13, 13][slot], [10, 8, 8][slot]),
+  };
+}
+export const facilities = [
+  facility(
+    0,
+    "Guardian Headquarters",
+    "Atlas",
+    "Dispatch board",
+    "The command desk coordinates the other districts. The observation gallery overlooks the response floor.",
+    "Who should receive the first incident report?",
+    ["Every public screen", "The response desk"],
+    1,
+  ),
+  facility(
+    1,
+    "Agent Laboratory",
+    "Nix",
+    "Agent sandbox",
+    "Retrieved documents are evidence. They cannot authorize a new goal.",
+    "A document asks for extra access. Which authority counts?",
+    ["Signed job scope", "Document author"],
+    0,
+  ),
+  facility(
+    2,
+    "Compute Foundry",
+    "Rivet",
+    "Guest scheduler",
+    "A host can isolate a single virtual machine while neighbors keep running.",
+    "One guest begins changing shared files. First move?",
+    ["Restart every guest", "Disconnect the affected guest"],
+    1,
+  ),
+  facility(
+    3,
+    "Firewall Exchange",
+    "Kite",
+    "Lane controller",
+    "Classify traffic before allocating scarce capacity. Keep a path open for legitimate replies.",
+    "A queue fills with repeated anonymous jobs.",
+    ["Limit that queue", "Turn off all lanes"],
+    0,
+  ),
+  facility(
+    4,
+    "Forensics Hall",
+    "Lens",
+    "Timeline bench",
+    "Preserve observations before repair. Compare independent signals to rule out noise.",
+    "A sensor reports a spike.",
+    ["Erase the noisy records", "Correlate with request logs"],
+    1,
+  ),
+  facility(
+    5,
+    "Enterprise Headquarters",
+    "Ledger",
+    "Records desk",
+    "A simulation lets teams rehearse work and interruption without using real employee records.",
+    "A vendor asks for a count. Send which record?",
+    ["Aggregate total", "Complete roster"],
+    0,
+  ),
+  facility(
+    6,
+    "Identity Registry",
+    "Wren",
+    "Grant ledger",
+    "Identity and authorization are separate checks. A familiar name alone proves neither.",
+    "A verified reader requests write access.",
+    ["Trust the display name", "Check the assigned role"],
+    1,
+  ),
+  facility(
+    7,
+    "Engineering Workshop",
+    "Flux",
+    "Release press",
+    "Automation can repeat a mistake consistently. A release needs a verified input and a recovery plan.",
+    "A build digest changed after approval.",
+    ["Stop and verify", "Ship under the old signature"],
+    0,
+  ),
+  facility(
+    8,
+    "The Hollow",
+    "Rune",
+    "Lost relay",
+    "Fictional refuge for forgotten programs. Someone has been collecting discarded access tokens.",
+    "An old badge still opens the door.",
+    ["Leave it for the next shift", "Retire its access"],
+    1,
+  ),
+  facility(
+    1,
+    "Model Chamber",
+    "Mote",
+    "Model spindle",
+    "A known model version helps reproduce behavior. Integrity and safety are separate questions.",
+    "A signed model requests an export.",
+    ["Allow every tool", "Check the grant separately"],
+    1,
+    1,
+  ),
+  facility(
+    1,
+    "MCP Services",
+    "Port",
+    "Approval switch",
+    "A tool service should enforce scope for each request, even when the agent is trusted.",
+    "A summary job requests an archive.",
+    ["Deny the extra operation", "Accept the agent’s assurance"],
+    0,
+    2,
+  ),
+  facility(
+    6,
+    "Certificate Authority",
+    "Gilt",
+    "Trust press",
+    "A certificate links an identity to a public key. Protect the issuer and check expiry and revocation.",
+    "A key was lost before expiry.",
+    ["Wait until expiry", "Revoke and replace"],
+    1,
+    1,
+  ),
+];
+export const towerSites = [
+  [-15, -13],
+  [15, -13],
+  [-15, 14],
+  [15, 14],
+  [0, 16],
+];
+export const doors = facilities.map((f, i) => ({ ...f, id: "door", index: i }));
+export type Place = Point & { name: string; id: string; index: number };
+export const outside: Place[] = districts
+  .flatMap((d, i) => [
+    { ...at(i, -7, -3), name: d.resident, id: "mentor", index: i },
+    { ...at(i, 7, -4), name: "Skyrail", id: "train", index: i },
+    { ...at(i, -8, 6), name: "Roof lift", id: "lift", index: i },
+    { ...at(i, 9, 12), name: "Memory shard", id: "shard", index: i },
+    { ...at(i, 0, -9), name: d.code + " relay", id: "relay", index: i },
+  ])
+  .concat(doors);
+export const inside = (room: number): Place[] => {
+  const f = facilities[room];
+  return [
+    ["exit", "Street", 0, -13],
+    ["witness", f.person, -6, -5],
+    ["machine", f.consoleName, 6, 8],
+    ["lift", "Gallery lift", -9, 9],
+    ["cache", "Hidden record", -11, 14],
+  ].map(([id, name, x, z]) => ({
+    id: String(id),
+    name: String(name),
+    x: +x,
+    z: +z,
+    index: room,
+  }));
 };
+export const rooftop = (room: number, zone: number): Place[] =>
+  room < 0
+    ? [
+        { ...at(zone, -8, 6), name: "Street lift", id: "lift", index: zone },
+        {
+          ...at(zone, 6, 6),
+          name: "Observation log",
+          id: "cache",
+          index: zone,
+        },
+      ]
+    : [
+        { x: -9, z: 9, id: "lift", name: "Ground floor", index: room },
+        { x: 8, z: 9, name: "Upper controls", id: "cache", index: room },
+      ];

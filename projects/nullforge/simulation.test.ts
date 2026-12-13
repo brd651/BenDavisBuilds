@@ -1,74 +1,135 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { begin, tick, act, report, loose } from "./simulation.ts";
-import { spawn, walk, cameraDistance } from "./movement.ts";
-for (const level of [0, 1, 2])
-  for (const choice of ["restrict", "approve"] as const)
-    test("recovery " + choice + " " + level, () => {
-      const s = begin(level),
-        u = s.units[0];
-      for (let i = 0; i < 400; i++) tick(s, 0.1, spawn());
-      assert.ok(loose(s).length >= 5);
-      act(s, "scan", u);
-      act(s, "identify", u);
-      act(s, choice);
-      act(s, "audit");
-      for (const b of loose(s)) act(s, "scan", b);
-      act(s, "sweep");
-      act(s, "cut");
-      assert.ok(s.contained);
-      act(s, "finish");
-      assert.equal(s.result, "");
-      for (const a of s.units.filter((a) => a.kind === "agent" && a.held))
-        act(s, "repair", a);
-      act(s, "finish");
-      assert.ok(s.result.includes("uccess"));
-      assert.equal(report(s).metrics.Containment, 100);
-    });
-test("partial, false positive, reconnection and reinfection", () => {
-  const s = begin(2),
-    [a, b] = s.units;
-  tick(s, 1, spawn());
-  act(s, "scan", a);
-  act(s, "trust", a);
-  act(s, "identify", a);
-  act(s, "hold", b);
-  act(s, "hold", a);
-  act(s, "repair", a);
-  assert.equal(a.held, false);
-  act(s, "block");
-  act(s, "hold", a);
-  act(s, "cut");
-  assert.equal(s.contained, 0);
-  act(s, "audit");
-  act(s, "sweep");
-  tick(s, 1, spawn());
-  act(s, "cut");
-  act(s, "repair", a);
-  act(s, "repair", b);
-  act(s, "finish");
-  assert.equal(s.result, "Partial success");
-  assert.equal(report(s).metrics["Decision accuracy"], 50);
-  assert.ok(report(s).metrics.Availability < 100);
+import {
+  begin,
+  apply,
+  route,
+  decide,
+  finish,
+  policy,
+  resolve,
+  target,
+  tick,
+  report,
+  threats,
+} from "./simulation.ts";
+import { episodes, circuits } from "./episodes.ts";
+import { floor, blocked, spawn, walk, place } from "./movement.ts";
+import {
+  at,
+  districts,
+  facilities,
+  routes,
+  inside,
+  outside,
+} from "./scenario.ts";
+for (const [id, e] of episodes.entries()) {
+  for (const level of [0, 1, 2])
+    for (const choice of [0, 1, 2]) {
+      test(e.title + " / " + level + " / " + choice, () => {
+        const s = begin(id, level, true);
+        for (let i = 0; i < 330; i++) tick(s, 1, at(0), false);
+        assert.equal(s.result, "");
+        for (let i = 0; i < 3; i++) {
+          assert.equal(target(s).room, e.rooms[i]);
+          decide(s, e.checks[i][3]);
+          assert.equal(s.steps, i);
+          s.interview = true;
+          decide(s, e.checks[i][3]);
+        }
+        s.mask = circuits[id].allow;
+        route(s);
+        policy(s, choice);
+        for (const u of threats(s)) {
+          apply(s, u, "scan");
+          apply(s, u, "hold");
+        }
+        resolve(s);
+        assert.equal(s.cut, 0);
+        decide(s, e.checks[3][3]);
+        assert.equal(threats(s).length, 1);
+        apply(s, s.units[1], "scan");
+        apply(s, s.units[1], "hold");
+        resolve(s);
+        assert(s.cut);
+        finish(s);
+        assert(!s.result);
+        for (const u of s.units.slice(0, 4)) if (u.held) apply(s, u, "repair");
+        finish(s);
+        assert(s.result.includes("uccess"));
+        if (choice === 2) assert.equal(s.result, "Partial success");
+        assert.equal(report(s).metrics.Containment, 100);
+      });
+    }
+  test(e.title + " / failure and reset", () => {
+    const s = begin(id, 1);
+    s.interview = true;
+    decide(s, 1 - e.checks[0][3]);
+    assert.equal(s.errors.length, 1);
+    for (let i = 0; i < 1100; i++) tick(s, 1, at(0), false);
+    assert.equal(s.result, "Failure");
+    assert(!begin(id).result);
+  });
+}
+test("area, destinations, sloped bridges and facility access", () => {
+  let area = 0,
+    old = 0;
+  for (let x = -90; x <= 90; x += 0.5)
+    for (let z = -90; z <= 90; z += 0.5) {
+      if (!blocked({ x, z }, -1, false)) area += 0.25;
+      if (
+        [
+          [0, 0],
+          [36, 0],
+          [-36, 0],
+          [0, 36],
+          [0, -36],
+        ].some(([a, b]) => Math.hypot(x - a, z - b) <= 14) ||
+        (Math.min(Math.abs(x), Math.abs(z)) < 3.6 &&
+          Math.max(Math.abs(x), Math.abs(z)) < 36)
+      )
+        old += 0.25;
+    }
+  console.log({ area, old, ratio: area / old });
+  for (const { a, b } of routes)
+    assert(Number.isFinite(floor({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 })));
+  for (const place of outside) assert(!blocked(place, -1, false), place.name);
+  for (const [i, f] of facilities.entries())
+    for (const q of inside(i))
+      assert(!blocked(q, i, false), f.name + " " + q.name);
 });
-test("timeout, abandonment and independent replay", () => {
-  const s = begin(1);
-  for (let i = 0; i < 2400; i++) tick(s, 0.1, spawn());
-  assert.equal(s.result, "Failure");
-  assert.ok(s.data < 100);
-  const another = begin(1);
-  act(another, "abandon");
-  assert.equal(another.result, "Abandoned");
-  assert.equal(begin(1).data, 100);
-});
-test("movement, camera obstruction and fall recovery", () => {
+test("motion and corrupt position recovery", () => {
   const p = spawn();
   walk(p, new Set(["Space", "KeyW"]), 0.05);
-  assert.ok(p.y > 0 && p.z > -5);
-  p.x = 8;
-  p.z = -3;
-  assert.ok(cameraDistance(p) < 5);
-  p.y = -9;
+  assert(p.y > 0 && p.z > -17);
+  p.y = NaN;
   walk(p, new Set(), 0.05);
   assert.deepEqual(p, spawn());
+});
+test("A released program can be compromised again and recovered", () => {
+  const s = begin(1, 1);
+  const bram = s.units[3];
+  apply(s, bram, "scan");
+  apply(s, bram, "hold");
+  apply(s, bram, "repair");
+  assert(bram.clean);
+  tick(s, 91, at(0), false);
+  assert(threats(s).includes(bram));
+  assert.equal(bram.clean, false);
+  apply(s, bram, "scan");
+  apply(s, bram, "hold");
+  apply(s, bram, "repair");
+  assert.equal(bram.held, false);
+  assert.equal(bram.infected, true);
+});
+test("Denying required paths and keeping everything open both fail", () => {
+  const s = begin(0);
+  s.steps = 3;
+  for (const mask of [0, 31]) {
+    s.mask = mask;
+    route(s);
+    policy(s, 0);
+    assert.equal(s.policy, -1);
+  }
+  assert.equal(s.errors.length, 2);
 });

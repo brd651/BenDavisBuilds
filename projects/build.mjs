@@ -63,5 +63,7 @@ for (let app of process.argv.length === 3 ? [process.argv[2]] : apps) {
       out + "/license.txt",
       await readFile("node_modules/@babylonjs/core/license.md"),
     );
+  else if (app === "gibson")
+    await writeFile(out + "/license.txt", await readFile("node_modules/three/LICENSE"));
   await writeFile(out + "/index.html", html);
 }

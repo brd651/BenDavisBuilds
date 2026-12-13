@@ -4,16 +4,19 @@
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "node --test nullforge/*.test.ts",
+    "test": "node --test nullforge/*.test.ts gibson/*.test.ts",
     "build": "node build.mjs",
     "directory": "node build.mjs directory",
-    "nullforge": "node build.mjs nullforge"
+    "nullforge": "node build.mjs nullforge",
+    "gibson": "node build.mjs gibson"
   },
   "dependencies": {
-    "@babylonjs/core": "9.39.0"
+    "@babylonjs/core": "9.39.0",
+    "three": "0.185.0"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
+    "@types/three": "0.185.0",
     "esbuild": "0.28.2",
     "typescript": "5.9.3"
   }

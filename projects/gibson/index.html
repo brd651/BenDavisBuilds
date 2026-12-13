@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#040710" />
+    <meta
+      name="description"
+      content="Enter a fictional 1995 supercomputer. An unofficial, interactive tribute to the computing concepts in Hackers."
+    />
+    <title>GIBSON / The City of Text</title>
+    <link rel="stylesheet" href="@css" />
+    <script type="module" src="@js"></script>
+  </head>
+  <body>
+    <canvas
+      id="stage"
+      aria-label="Interactive 3D view. Use the directory and command shell for keyboard access."
+    ></canvas>
+    <div id="vignette"></div>
+    <main id="menu">
+      <div id="titles">
+        <div class="eyebrow">
+          <svg width="28" height="22" viewBox="0 0 28 22" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M10 1H28L25 6H7ZM6 8H24L21 13H3ZM2 15H20L17 20H0Z"
+            /></svg
+          >ELLINGSON MINERAL CORPORATION
+        </div>
+        <h1>
+          <svg viewBox="0 0 468 70" aria-label="Gibson" role="img">
+            <defs>
+              <linearGradient x2="0" y2="1" id="steel">
+                <stop stop-color="#f4feff" />
+                <stop offset=".52" stop-color="#dce9ec" />
+                <stop offset=".54" stop-color="#b1c3d2" />
+                <stop offset="1" stop-color="#f0fbff" />
+              </linearGradient>
+            </defs>
+            <g fill="url(#steel)" fill-rule="evenodd">
+              <path
+                d="M12 1H76V15H19L16 18V52L19 55H60V42H35V29H76V69H12L0 57V13Z"
+              />
+              <path d="M88 1H104V69H88Z" />
+              <path
+                d="M116 1H180L191 12V29L185 35L192 42V58L181 69H116ZM132 15V28H172L175 25V18L172 15ZM132 42V55H173L176 52V45L173 42Z"
+              />
+              <path
+                d="M214 1H275V15H221L218 18V25L221 28H266L277 39V58L266 69H202V55H258L261 52V45L258 42H213L202 31V13Z"
+              />
+              <path
+                d="M300 1H354L366 13V57L354 69H300L288 57V13ZM307 15L304 18V52L307 55H347L350 52V18L347 15Z"
+              />
+              <path d="M378 1H397L452 49V1H468V69H449L394 21V69H378Z" />
+            </g>
+          </svg>
+          <span>THE CITY OF TEXT</span>
+        </h1>
+        <nav aria-label="Experience">
+          <button data-mode="incident"><b>01</b>The Gibson Incident</button>
+          <button data-mode="hack"><b>02</b>Hack the Gibson</button>
+          <button data-mode="defend"><b>03</b>Defend the Gibson</button>
+          <button data-mode="explore"><b>04</b>Explore the Gibson</button>
+        </nav>
+        <p id="tease">Watch the incident unfold in real time. &nbsp; 06:00</p>
+      </div>
+      <footer>
+        Unofficial fan project inspired by <i>Hackers</i> (1995). No affiliation
+        with the filmmakers.<br />Contains motion and flashing light.
+        <button data-action="safe">Reduce effects</button>
+      </footer>
+    </main>
+    <aside id="tools" aria-label="System controls">
+      <button data-action="home" hidden>Menu</button>
+      <button
+        data-action="help"
+        aria-label="Controls and field notes"
+        title="Controls and field notes"
+      >
+        ?
+      </button>
+      <button data-action="settings" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24">
+          <path d="M2 5h4m4 0h12M2 12h12m4 0h4M2 19h6m4 0h10" />
+          <circle cx="8" cy="5" r="2" />
+          <circle cx="16" cy="12" r="2" />
+          <circle cx="10" cy="19" r="2" />
+        </svg>
+      </button>
+      <button data-action="full" aria-label="Fullscreen" title="Fullscreen">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15" />
+        </svg>
+      </button>
+    </aside>
+    <section id="play" hidden aria-label="Session">
+      <div id="readout">
+        <strong id="location"></strong>
+        <div id="telemetry"></div>
+      </div>
+      <div id="guide"></div>
+      <div id="captions">
+        <div id="dialogue"></div>
+        <div id="commentary"></div>
+      </div>
+      <nav id="deck" aria-label="Playback and navigation"></nav>
+    </section>
+    <section id="terminal" aria-label="Console" hidden></section>
+    <div role="status" id="toast"></div>
+    <div id="boot">
+      <div>
+        <b>EMC &nbsp; // &nbsp; GIBSON &nbsp; 95</b><br /><br />MAINFRAME
+        &nbsp;·&nbsp; COLD START<br />MEMORY BANKS &nbsp; [ READY ]<br />LOCAL
+        LINK &nbsp;&nbsp;&nbsp; [ READY ]<br /><br />SIMULATION &nbsp; ▮
+      </div>
+      <button data-action="skip">Skip intro &nbsp; ↵</button>
+    </div>
+    <noscript>This simulation requires JavaScript.</noscript>
+  </body>
+</html>

@@ -26,6 +26,7 @@ export function renderer(canvas: HTMLCanvasElement) {
     stencil: false,
     preserveDrawingBuffer: false,
   });
+  engine.canvasTabIndex = -1;
   const scene = new Scene(engine);
   scene.clearColor = new Color4(0, 0, 0, 0);
   scene.skipPointerMovePicking = true;
@@ -47,11 +48,15 @@ export function renderer(canvas: HTMLCanvasElement) {
   const enemies = puppet.units.map((u) => bot(u.kind));
   const ring = part(group(), light, 0, 0.15, 0, 2, 2, 2, "ring"),
     pulse = part(group(), gold, 0, 0, 0, 1, 2, 1, "ring");
+  const beacon = part(group(), gold, 0, 3.4, 0, 0.68, 0.76, 0.68, "cone");
+  beacon.rotation.z = Math.PI;
+  beacon.setEnabled(false);
   const shade = part(group(), ink, 0, 0.065, 0, 1.4, 0.018, 1.1, "tube");
   const resize = () => engine.resize();
   window.addEventListener("resize", resize);
   return {
     world,
+    beacon,
     engine,
     scene,
     scale(res: number) {
@@ -102,7 +107,8 @@ export function renderer(canvas: HTMLCanvasElement) {
         root.rotation.y = Math.atan2(u.x - p.x, u.z - p.z);
         shell.material = mat(u.held ? gold : u.bad ? hot : light);
       });
-      ring.setEnabled(!!target);
+      if (mode !== "play") beacon.setEnabled(false);
+      ring.setEnabled(!!target && mode === "play");
       if (target) ring.position.set(target.x, 0.18, target.z);
       pulse.setEnabled(cast > 0);
       pulse.position.set(p.x, 0.42 + p.y, p.z);

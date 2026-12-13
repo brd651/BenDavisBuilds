@@ -7,8 +7,10 @@
     <link rel="stylesheet" href="@css" />
   </head>
   <body>
-    <canvas id="world" aria-label="Nullforge 3D city"></canvas>
-    <div id="hud" hidden>
+    <div role="region" aria-label="Nullforge 3D city">
+      <canvas id="world" tabindex="-1"></canvas>
+    </div>
+    <div id="hud" role="region" aria-label="Game status" hidden>
       <aside>
         <strong id="area"></strong>
         <div id="stats"></div>

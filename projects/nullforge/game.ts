@@ -44,7 +44,7 @@ function write(k: string, value: unknown) {
     one("#toast").textContent = "Local saving unavailable";
   }
 }
-const options = read("settings", {
+const defaults = {
   motion: matchMedia("(prefers-reduced-motion:reduce)").matches,
   shake: false,
   sensitivity: 1,
@@ -52,7 +52,34 @@ const options = read("settings", {
   effects: 0.55,
   ambient: 0.28,
   level: 0,
-});
+};
+const stored = read("settings", defaults);
+const options = { ...defaults };
+for (const key of [
+  "effects",
+  "ambient",
+  "resolution",
+  "sensitivity",
+  "level",
+] as const) {
+  const v = stored[key];
+  if (
+    Number.isFinite(v) &&
+    v >= 0 &&
+    v <= (key === "level" || key === "sensitivity" ? 2 : 1)
+  ) {
+    options[key] =
+      key === "level"
+        ? Math.floor(v)
+        : key === "resolution"
+          ? Math.max(0.5, v)
+          : key === "sensitivity"
+            ? Math.max(0.2, v)
+            : v;
+  }
+}
+for (const key of ["motion", "shake"] as const)
+  if (typeof stored[key] === "boolean") options[key] = stored[key];
 const actions: Action[][] = [
   ["scan", "firewall", "block", "restrict", "shield"],
   ["scan", "track", "hold", "evidence", "sweep"],
@@ -151,18 +178,39 @@ export function start() {
       "save",
       null,
     );
+    const session = saved?.sim;
+    const valid =
+      saved &&
+      Number.isInteger(saved.role) &&
+      roles[saved.role] &&
+      saved.p &&
+      Object.keys(spawn()).every((k) =>
+        Number.isFinite(saved.p[k as keyof typeof p]),
+      ) &&
+      (!session ||
+        (session.scenario?.id === puppet.id &&
+          Array.isArray(session.wrong) &&
+          Array.isArray(session.units) &&
+          session.units.length === puppet.units.length &&
+          session.units.every(
+            (u, i) =>
+              u?.kind === puppet.units[i].kind && Number.isFinite(u.x + u.z),
+          ) &&
+          difficulties[session.level] &&
+          Number.isFinite(session.time + session.elapsed)));
     button("New Game", () => choose(() => brief(menu)));
     button(
       "Continue",
       () => {
-        if (saved && roles[saved.role] && saved.p) {
+        if (valid && saved) {
           p = { ...spawn(), ...saved.p };
           role = saved.role;
           sim = saved.sim;
+          if (sim) sim.scenario = puppet;
           enter();
         } else menu();
       },
-      !saved,
+      !valid,
     );
     button("Character Selection", () => choose(menu));
     button("Free Roam", () => {
@@ -538,6 +586,7 @@ export function start() {
         "\n " +
         objective(s)
       : "Free roam  /  M travel  •  Esc menu";
+    view.beacon.setEnabled(false);
     if (s && s.level === 0) {
       const guide = !s.identified
         ? s.units[0]
@@ -550,6 +599,12 @@ export function start() {
                 : s.units.find((u) => u.kind === "puppeteer")!))
             : (s.units.find((u) => u.kind === "agent" && (u.held || u.bad)) ??
               terminals[3]);
+      view.beacon.position.set(
+        guide.x,
+        "kind" in guide && guide.kind === "puppeteer" ? 6.7 : 3.2,
+        guide.z,
+      );
+      view.beacon.setEnabled(distance(p, guide) > 3);
       const angle = Math.atan2(guide.x - p.x, guide.z - p.z) - p.yaw;
       const dir = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"][
         ((Math.round((angle * 4) / Math.PI) % 8) + 8) % 8

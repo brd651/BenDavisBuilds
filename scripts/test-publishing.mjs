@@ -38,18 +38,25 @@ try {
   const landing = await readFile(join(work,'dist/writing/index.html'),'utf8');
   assert.match(landing, /Writing.*&amp; Field Notes/);
   assert.match(landing, /writing-story featured-story has-image/);
-  assert.match(landing, /href="\/writing\/automatic-file\/"/,'New Markdown did not use the landing layout.');
-  assert.match(landing, /alt="Temporary acceptance illustration\."/,'Optional card image was not rendered.');
-  const page2 = await readFile(join(work,'dist/writing/page/2/index.html'),'utf8');
-  assert.ok(!page2.includes('href="/writing/technical-sample/"'),'Older featured story duplicated in Latest pagination.');
-  assert.ok(!page2.includes('featured-story'),'Feature should only appear on page1.');
-  for(let i=1;i<=6;i++) assert.ok((landing+page2).includes(`href="/writing/pagination-fixture-${i}/"`),'A pagination entry was lost.');
+  // Dated fixtures move to later pages as real articles are published.
+  async function laterPages() {
+    const base = join(work,'dist/writing/page');
+    const pages = (await readdir(base)).filter(name => /^\d+$/.test(name));
+    return (await Promise.all(pages.map(page => readFile(join(base,page,'index.html'),'utf8')))).join('\n');
+  }
+  const later = await laterPages();
+  const listings = landing + later;
+  assert.match(listings, /href="\/writing\/automatic-file\/"/,'New Markdown did not use the listing layout.');
+  assert.match(listings, /alt="Temporary acceptance illustration\."/,'Optional card image was not rendered.');
+  assert.ok(!later.includes('href="/writing/technical-sample/"'),'Older featured story duplicated in Latest pagination.');
+  assert.ok(!later.includes('featured-story'),'Feature should only appear on page1.');
+  for(let i=1;i<=6;i++) assert.ok(listings.includes(`href="/writing/pagination-fixture-${i}/"`),'A pagination entry was lost.');
   // Remove the explicit selection: there must be no arbitrary feature, and all writing returns to Latest.
   await writeFile(technicalPath,technicalSource.replace('featured: true','featured: false'));
   const noFeature = build(); assert.equal(noFeature.status,0,noFeature.stderr+'\n'+noFeature.stdout);
   const noFeatureLanding = await readFile(join(work,'dist/writing/index.html'),'utf8');
   assert.ok(!noFeatureLanding.includes('featured-story'),'No selected article should produce no feature.');
-  assert.ok((await readFile(join(work,'dist/writing/page/2/index.html'),'utf8')).includes('href="/writing/technical-sample/"'),'Unfeatured story missing from Latest.');
+  assert.ok((await laterPages()).includes('href="/writing/technical-sample/"'),'Unfeatured story missing from Latest.');
   for(const file of await textFiles(join(work,'dist'))) { const text=await readFile(file,'utf8'); assert.ok(!/draft-sentinel|future-sentinel/.test(text),`Unpublished content leaked into ${file}`); }
   for(const collection of ['writing','archive','projects']) for(const id of ['draft-sentinel','future-sentinel']) assert.equal(await exists(join(work,'dist',collection==='archive'?'writing/archive':collection,id,'index.html')),false);
   const rss=await readFile(join(work,'dist/rss.xml'),'utf8'); const sitemap=await readFile(join(work,'dist/sitemap.xml'),'utf8'); const search=await readFile(join(work,'dist/search-index.json'),'utf8');

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { Reflector } from "three/addons/objects/Reflector.js";
+import { finish, polishedDeck, lightBox } from "./optics.ts";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { bankNames, type State, type Options, type World } from "./model.ts";
 import { createDisplays } from "./displays.ts";
@@ -13,7 +13,7 @@ const dark = steel(0x10191d, 0.31, 0.82),
   black = steel(0x080d10, 0.27, 0.65),
   edge = steel(0x35444a, 0.34, 0.75),
   brass = steel(0x8b6742, 0.48, 0.66);
-const boxGeometries = new Map<string, THREE.BoxGeometry>();
+const boxGeometries = new Map<string, THREE.BufferGeometry>();
 const addBox = (
   parent: THREE.Object3D,
   name: string,
@@ -22,10 +22,19 @@ const addBox = (
   material: THREE.Material,
   bankId?: number,
 ) => {
-  const key = size.map((v) => v.toFixed(3)).join(",");
+  const key =
+    size.map((v) => v.toFixed(3)).join(",") +
+    (material.transparent ? "pane" : "shell");
   let geometry = boxGeometries.get(key);
   if (!geometry) {
-    geometry = new THREE.BoxGeometry(...size);
+    const bevel = Math.min(...size);
+    geometry =
+      bevel >= 0.092 &&
+      bevel < 2 &&
+      Math.max(...size) < 9 &&
+      !material.transparent
+        ? new RoundedBoxGeometry(...size, 1, Math.min(0.019, bevel * 0.118))
+        : new THREE.BoxGeometry(...size);
     boxGeometries.set(key, geometry);
   }
   const mesh = new THREE.Mesh(geometry, material);
@@ -61,10 +70,10 @@ const cylinder = (
   return m;
 };
 
-export function createHall(): World {
+export function createHall(floating: boolean): World {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x080d11);
-  const atmosphericFog = new THREE.FogExp2(0x0b1115, 0.0125);
+  const atmosphericFog = new THREE.FogExp2(0x263449, 0.018);
   scene.fog = atmosphericFog;
   const root = new THREE.Group();
   root.name = "Ellingson data exchange";
@@ -120,13 +129,15 @@ export function createHall(): World {
     [0, -0.42, -8],
     floorMat,
   );
-  const mirror = new Reflector(new THREE.PlaneGeometry(22.85, 33.85), {
-    multisample: 0,
-    clipBias: 0.004,
-    textureWidth: 512,
-    textureHeight: 256,
-    color: 0x515e60,
-  });
+  const texture = finish();
+  for (const metal of [dark, edge, black, brass]) {
+    metal.roughnessMap = texture;
+    metal.bumpMap = texture;
+    metal.bumpScale = 0.0005;
+    metal.roughness += 0.085;
+  }
+  const { deck: mirror, sync: floorLight } = polishedDeck(texture);
+  if (!floating) mirror.getRenderTarget().texture.type = THREE.UnsignedByteType;
   mirror.name = "soft black mirror floor";
   mirror.rotation.x = -Math.PI / 2;
   mirror.position.set(0, -0.207, -8);
@@ -230,7 +241,7 @@ export function createHall(): World {
     addBox(
       root,
       "floor expansion seam",
-      [0.026, 0.012, 33.2],
+      [0.013, 0.012, 33.2],
       [x, -0.201, -8],
       seam,
     );
@@ -328,17 +339,179 @@ export function createHall(): World {
       );
     }
 
+  // Service gallery. Paired return and supply lines are suspended below the
+  // joists. Dark insulation and nickel collars catch the fluorescent work light.
+  const nickel = steel(0x81959a, 0.29, 0.8);
+  const insulation = steel(0x273538, 0.69, 0.29);
+  const tube = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(3.2, 3.55, 3.75),
+  });
+  const sodium = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(3.2, 1.36, 0.39),
+  });
+  const turn = Math.PI / 2;
+  for (const side of [-1, 1]) {
+    for (const [x, diameter] of [
+      [0.32, 0.17],
+      [0.74, 0.116],
+      [1.01, 0.067],
+      [4.05, 0.16],
+      [4.42, 0.118],
+      [6.4, 0.235],
+    ]) {
+      cylinder(
+        root,
+        diameter,
+        diameter,
+        33,
+        [x * side, 7.92, -8],
+        x > 0.7 ? dark : insulation,
+        16,
+      ).rotation.x = turn;
+      for (let z = -23; z <= 8; z += 4)
+        cylinder(
+          root,
+          diameter + 0.017,
+          diameter + 0.017,
+          0.085,
+          [x * side, 7.92, z],
+          x > 0.72 ? nickel : brass,
+          16,
+        ).rotation.x = turn;
+    }
+    for (let z = -23; z < 9; z += 4) {
+      addBox(
+        root,
+        "beam flange",
+        [11, 0.055, 0.56],
+        [side * 5.5, 8.03, z],
+        dark,
+      );
+      addBox(
+        root,
+        "cantilever",
+        [5, 0.083, 0.116],
+        [side * 2.55, 7.702, z],
+        edge,
+      );
+      for (const x of [1.24, 2.64, 4.88])
+        cylinder(root, 0.021, 0.021, 0.82, [side * x, 8.102, z], nickel, 8);
+      if (z > -19) {
+        const x = side * 1.93;
+        for (const dz of [-0.96, 0.96])
+          cylinder(root, 0.017, 0.017, 1.19, [x, 7.46, z + dz], edge, 8);
+        addBox(
+          root,
+          "enamel trough",
+          [0.57, 0.14, 2.46],
+          [x, 6.88, z],
+          insulation,
+        );
+        for (const sign of [-1, 1]) {
+          cylinder(
+            root,
+            0.038,
+            0.038,
+            2.26,
+            [x + sign * 0.116, 6.788, z],
+            tube,
+            10,
+          ).rotation.x = turn;
+          addBox(
+            root,
+            "polished reflector vane",
+            [0.035, 0.159, 2.48],
+            [x + sign * 0.28, 6.81, z],
+            nickel,
+          ).rotation.z = sign * 0.25;
+          addBox(
+            root,
+            "ceramic lamp holder",
+            [0.54, 0.15, 0.1],
+            [x, 6.78, z + sign * 1.14],
+            dark,
+          );
+        }
+        for (let i = -5; i <= 5; i++)
+          addBox(
+            root,
+            "anti-glare baffle",
+            [0.53, 0.084, 0.019],
+            [x, 6.715, z + i * 0.2],
+            edge,
+          );
+      }
+      // Recessed return grille between upper windows.
+      addBox(
+        root,
+        "cooling trunk",
+        [0.35, 4.86, 2.67],
+        [side * 11.05, 2.4, z],
+        edge,
+      );
+      addBox(
+        root,
+        "air intake",
+        [0.14, 3.22, 2.25],
+        [side * 10.86, 2.94, z],
+        black,
+      );
+      for (let i = 0; i < 23; i++)
+        addBox(
+          root,
+          "return louver",
+          [0.22, 0.028, 2.26],
+          [side * 10.81, 1.45 + i * 0.134, z],
+          edge,
+        ).rotation.z = side * 0.22;
+      addBox(
+        root,
+        "bay marker lamp",
+        [0.05, 0.065, 1.76],
+        [side * 10.8, 4.76, z],
+        sodium,
+      );
+    }
+    for (let i = 0; i < 7; i++) {
+      for (let j = -3; j <= 3; j++)
+        addBox(
+          root,
+          "safety glazing bar",
+          [0.15, 2.04, 0.046],
+          [side * 11.075, 6.75, -22 + i * 4.7 + j * 0.48],
+          black,
+        );
+    }
+    for (const x of [5.05, 7.52, 9.99]) {
+      addBox(
+        root,
+        "partition light transom",
+        [1.91, 0.07, 0.14],
+        [x * side, 5.35, 8.25],
+        sodium,
+      );
+      for (let i = 0; i < 14; i++)
+        addBox(
+          root,
+          "vestibule blind",
+          [1.92, 0.045, 0.18],
+          [x * side, 2.43 + i * 0.207, 8.3],
+          edge,
+        ).rotation.x = -0.42;
+    }
+  }
   // Individual full-height illuminated file columns. Real optical depth is
   // suggested with offset glass leaves, a screened central face and hardware.
   type Column = {
     group: THREE.Group;
     section: number;
-    glass: THREE.MeshStandardMaterial;
+    glass: THREE.ShaderMaterial;
     indicator: THREE.MeshStandardMaterial;
-    face: THREE.Mesh;
+    lit: THREE.MeshStandardMaterial;
     beacon: THREE.Mesh;
   };
   const columns: Column[] = [];
+  const bodyGeometry = new THREE.BoxGeometry(1.03, 4.95, 0.88);
   const tagNames = [
     "AUTH",
     "ADMIN",
@@ -376,7 +549,7 @@ export function createHall(): World {
   const tagGeometry = new THREE.PlaneGeometry(0.47, 0.118);
   for (let d = 0; d < 15; d++) {
     const [baseX, , cz] = centers[d];
-    // Paired reading stacks create a dense data boulevard, with a broad center aisle.
+    // Offset each pair to leave the central service aisle clear.
     for (const lane of [-0.45, 0.9]) {
       const cx = baseX + Math.sign(baseX) * lane;
       const g = new THREE.Group();
@@ -411,6 +584,73 @@ export function createHall(): World {
             d,
           );
       }
+      // Cast chamfers, service cartridges and louvered vents. The paired
+      // cabinets share a toe kick but have separate side rails and isolators.
+      for (const side of [-1, 1]) {
+        const z = side * 0.727;
+        addBox(
+          g,
+          "fluted base door",
+          [1.16, 0.415, 0.042],
+          [0, 0.28, z],
+          dark,
+          d,
+        );
+        for (let j = 0; j < 6; j++)
+          addBox(
+            g,
+            "plinth cooling slot",
+            [0.85, 0.023, 0.024],
+            [-0.066, 0.148 + j * 0.051, z * 1.035],
+            edge,
+            d,
+          ).rotation.x = side * 0.24;
+        for (const x of [-0.547, 0.547]) {
+          for (const dy of [0.126, 0.44])
+            cylinder(
+              g,
+              0.016,
+              0.016,
+              0.028,
+              [x, dy, z * 1.032],
+              nickel,
+              8,
+            ).rotation.x = turn;
+          addBox(
+            g,
+            "vertical channel",
+            [0.025, 0.24, 0.05],
+            [x, 0.28, z * 1.04],
+            black,
+            d,
+          );
+        }
+        addBox(
+          g,
+          "plinth nosing",
+          [1.29, 0.036, 0.046],
+          [0, 0.625, side * 0.718],
+          nickel,
+          d,
+        );
+        addBox(
+          g,
+          "recessed ballast",
+          [1.17, 0.05, 0.042],
+          [0, 0.727, side * 0.552],
+          edge,
+          d,
+        );
+        for (const x of [-0.45, -0.385, -0.32, 0.32, 0.385, 0.45])
+          addBox(
+            g,
+            "breaker rocker",
+            [0.045, 0.057, 0.038],
+            [x, 0.547, side * 0.724],
+            insulation,
+            d,
+          );
+      }
       // Access seam, maker plate and recessed latch on the front of each base.
       addBox(
         g,
@@ -432,70 +672,24 @@ export function createHall(): World {
         edge,
         d,
       );
-      const glass = new THREE.MeshStandardMaterial({
-        color: 0x62bdd0,
-        roughness: 0.19,
-        metalness: 0.42,
-        transparent: true,
-        opacity: 0.24,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      });
       const listing = displays.panels[d];
       listing.wrapT = THREE.RepeatWrapping;
-      listing.repeat.y = 2;
-      const paneMat = new THREE.MeshBasicMaterial({
-        map: displays.panels[d],
-        transparent: true,
-        opacity: 0.95,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        toneMapped: false,
-      });
+      const glass = lightBox(listing, texture, d * 0.135 + (lane > 0 ? 2 : 0));
       // Four separately surfaced listings around a 3 m translucent glass body.
       addBox(g, "base collar", [1.18, 0.26, 1.1], [0, 0.731, 0], black, d);
       addBox(g, "light slit", [1.14, 0.026, 1.05], [0, 0.85, 0], edge, d);
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(1.03, 4.95, 0.88),
-        glass,
-      );
+      const body = new THREE.Mesh(bodyGeometry, glass);
       body.position.y = 3.3;
       body.userData.bankId = d;
       body.castShadow = true;
       g.add(body);
-      // The applied plane material faces into the aisle; reverse faces retain
-      // readable independent listings through the clear side walls.
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 4.78), paneMat);
-      face.position.set(0, 3.3, 0.444);
-      face.userData.bankId = d;
-      g.add(face);
-      const back = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 4.78), paneMat);
-      back.position.set(0, 3.3, -0.444);
-      back.rotation.y = Math.PI;
-      back.userData.bankId = d;
-      g.add(back);
-      const leftFace = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.84, 4.78),
-        paneMat,
-      );
-      leftFace.position.set(-0.52, 3.3, 0);
-      leftFace.rotation.y = -Math.PI / 2;
-      leftFace.userData.bankId = d;
-      g.add(leftFace);
-      const rightFace = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.84, 4.78),
-        paneMat,
-      );
-      rightFace.position.set(0.52, 3.3, 0);
-      rightFace.rotation.y = Math.PI / 2;
-      rightFace.userData.bankId = d;
-      g.add(rightFace);
+      // The four contiguous faces share one optical envelope.
       for (const sx of [-1, 1])
         for (const sz of [-1, 1]) {
           addBox(
             g,
             "corner extrusion",
-            [0.065, 5.1, 0.065],
+            [0.037, 5.1, 0.037],
             [sx * 0.52, 3.3, sz * 0.445],
             edge,
             d,
@@ -525,7 +719,7 @@ export function createHall(): World {
         roughness: 0.28,
         metalness: 0.4,
       });
-      for (const x of [-0.47, 0.47])
+      for (const x of [-0.485, 0.485])
         addBox(
           g,
           "edge light rail",
@@ -538,6 +732,59 @@ export function createHall(): World {
       addBox(g, "crown glass line", [1.08, 0.027, 0.95], [0, 5.765, 0], lit, d);
       for (const x of [-0.28, 0, 0.28])
         cylinder(g, 0.025, 0.025, 3.9, [x, 3.31, 0], edge, 8);
+      // Spun metal crown, patch leads and feed-throughs in the upper deck.
+      for (const sign of [-1, 1]) {
+        const x = sign * 0.325;
+        cylinder(g, 0.095, 0.109, 0.185, [x, 5.948, 0], edge, 12);
+        cylinder(g, 0.058, 0.058, 2.575, [x, 7.2875, 0], insulation, 12);
+        for (const y of [6.08, 6.17, 7.28])
+          cylinder(g, 0.074, 0.074, 0.044, [x, y, 0], nickel, 12);
+        addBox(
+          g,
+          "glass compression gasket",
+          [1.012, 0.04, 0.05],
+          [0, 5.71, sign * 0.456],
+          nickel,
+          d,
+        );
+        addBox(
+          g,
+          "sill diffuser",
+          [1.012, 0.025, 0.04],
+          [0, 0.88, sign * 0.46],
+          lit,
+          d,
+        );
+        for (const sx of [-1, 1]) {
+          cylinder(
+            g,
+            0.016,
+            0.016,
+            4.76,
+            [0.537 * sx, 3.31, 0.466 * sign],
+            nickel,
+            8,
+          );
+          for (const y of [0.996, 1.075, 5.54, 5.62])
+            addBox(
+              g,
+              "glass keeper",
+              [0.076, 0.024, 0.066],
+              [sx * 0.523, y, sign * 0.45],
+              nickel,
+              d,
+            );
+        }
+        for (let j = 0; j < 10; j++)
+          addBox(
+            g,
+            "panel activity lamp",
+            [0.044, 0.019, 0.012],
+            [-0.22 + 0.051 * j, 0.743, 0.586 * sign],
+            j % 3 === 0 ? black : lit,
+            d,
+          );
+      }
       // Independent low-profile status lamp on each plinth.
       const indicator = new THREE.MeshStandardMaterial({
         color: 0x77d5cf,
@@ -561,7 +808,7 @@ export function createHall(): World {
         indicator,
         d,
       );
-      columns.push({ group: g, section: d, glass, indicator, face, beacon });
+      columns.push({ group: g, section: d, glass, indicator, lit, beacon });
     }
   }
 
@@ -609,6 +856,21 @@ export function createHall(): World {
     edge,
     15,
   );
+  // Finish the overhead mains in a raised header clear of the video image.
+  addBox(
+    root,
+    "distribution lintel",
+    [9.4, 0.49, 1.8],
+    [0, 7.91, -24.21],
+    dark,
+  );
+  addBox(
+    root,
+    "lintel trim",
+    [9.35, 0.032, 0.056],
+    [0, 7.688, -23.304],
+    nickel,
+  );
   const shell = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 4.95), shellMat);
   shell.name = "Video wall";
   shell.position.set(0, 0.05, 0.385);
@@ -631,6 +893,74 @@ export function createHall(): World {
     brass,
     15,
   );
+  // Controller cards below the projection wall. The contacts and edge
+  // lights share the emergency power bus with the overhead lamps.
+  for (let i = 0; i < 8; i++) {
+    const x = (i - 3.5) * 1.12;
+    addBox(
+      root,
+      "sync rack",
+      [1.088, 2.51, 0.65],
+      [x, 1.057, -24.82],
+      dark,
+      15,
+    );
+    for (const side of [-1, 1]) {
+      addBox(
+        root,
+        "rack flange",
+        [0.04, 2.39, 0.042],
+        [x + side * 0.481, 1.06, -24.487],
+        edge,
+        15,
+      );
+    }
+    for (let j = 0; j < 5; j++) {
+      const y = 0.29 + j * 0.39;
+      addBox(
+        root,
+        "rack unit",
+        [0.888, 0.356, 0.065],
+        [x, y, -24.48],
+        edge,
+        15,
+      );
+      addBox(
+        root,
+        "deck aperture",
+        [0.752, 0.219, 0.041],
+        [x, y, -24.429],
+        black,
+        15,
+      );
+      for (let k = 0; k < 8; k++) {
+        addBox(
+          root,
+          "board selector",
+          [0.032, 0.025, 0.018],
+          [x - 0.31 + k * 0.053, y + 0.025, -24.394],
+          (k * 3 + i + j) % 5 === 0 ? sodium : insulation,
+          15,
+        );
+      }
+      addBox(
+        root,
+        "release lever",
+        [0.15, 0.035, 0.052],
+        [x + 0.229, y, -24.39],
+        nickel,
+        15,
+      );
+    }
+    addBox(
+      root,
+      "sync circuit",
+      [1, 0.018, 0.08],
+      [x, 2.21, -24.384],
+      sodium,
+      15,
+    );
+  }
   // CRT stacks flank the command wall. Their concave housings have glass bulge,
   // warm phosphor edges and control banks, rather than flat web-panel shapes.
   const crtMat = new THREE.MeshPhysicalMaterial({
@@ -729,33 +1059,77 @@ export function createHall(): World {
     brass,
     16,
   );
-  for (const x of [-3.45, -1.75, 0, 1.75, 3.45]) {
-    addBox(
-      root,
-      "console pedestal",
-      [0.42, 1.05, 0.58],
-      [x, 0.55, deskZ],
+  // Four rounded steel trestles carry the weight of the console. The tapered
+  // feet and cross braces leave the center open and visibly ground the desk.
+  const supportSteel = steel(0x27363a, 0.28, 0.84);
+  for (const x of [-3.55, -1.2, 1.2, 3.55]) {
+    const post = new THREE.Mesh(
+      new RoundedBoxGeometry(0.19, 0.66, 0.3, 3, 0.035),
+      supportSteel,
+    );
+    post.position.set(x, 0.22, deskZ);
+    root.add(post);
+    const foot = new THREE.Mesh(
+      new RoundedBoxGeometry(0.62, 0.09, 0.72, 3, 0.035),
       black,
     );
-    for (const y of [0.32, 0.53, 0.74])
-      addBox(root, "pedestal vent", [0.43, 0.025, 0.6], [x, y, deskZ], edge);
+    foot.position.set(x, -0.16, deskZ);
+    root.add(foot);
+    for (const side of [-1, 1]) {
+      cylinder(
+        root,
+        0.035,
+        0.035,
+        0.05,
+        [x + side * 0.23, -0.007, deskZ],
+        brass,
+        8,
+      );
+    }
   }
-  // Sloped service face. Individual access covers, grille cassettes and labels break the broad case into real equipment bays.
+  // Sloped service face. Ten removable equipment cassettes have machined
+  // frames, recessed louvers, engraved asset tags and captive fasteners.
+  const consoleFace = steel(0x1b272c, 0.37, 0.78);
+  const consoleFrame = steel(0x405158, 0.28, 0.82);
   for (let bay = 0; bay < 10; bay++) {
     const x = -3.72 + bay * 0.825;
     addBox(
       root,
-      "console service door",
-      [0.72, 0.53, 0.035],
-      [x, 0.91, deskZ + 0.893],
-      bay % 3 === 0 ? edge : dark,
+      "service cassette outer frame",
+      [0.79, 0.64, 0.045],
+      [x, 0.94, deskZ + 0.884],
+      consoleFrame,
       16,
     );
     addBox(
       root,
+      "console service door",
+      [0.72, 0.55, 0.035],
+      [x, 0.94, deskZ + 0.914],
+      bay % 3 === 0 ? consoleFrame : consoleFace,
+      16,
+    );
+    for (const [dx, dy] of [
+      [-0.34, -0.25],
+      [0.34, -0.25],
+      [-0.34, 0.25],
+      [0.34, 0.25],
+    ]) {
+      cylinder(
+        root,
+        0.014,
+        0.014,
+        0.012,
+        [x + dx, 0.94 + dy, deskZ + 0.939],
+        brass,
+        8,
+      ).rotation.x = Math.PI / 2;
+    }
+    addBox(
+      root,
       "console engraved bay number",
-      [0.29, 0.04, 0.015],
-      [x, 0.68, deskZ + 0.916],
+      [0.39, 0.075, 0.018],
+      [x, 0.69, deskZ + 0.94],
       brass,
       16,
     );
@@ -763,8 +1137,8 @@ export function createHall(): World {
       addBox(
         root,
         "console cooling louver",
-        [0.34, 0.018, 0.018],
-        [x, 0.93 + slot * 0.055, deskZ + 0.922],
+        [0.38, 0.022, 0.021],
+        [x - 0.02, 0.91 + slot * 0.061, deskZ + 0.94],
         black,
         16,
       );
@@ -773,7 +1147,7 @@ export function createHall(): World {
       0.025,
       0.025,
       0.024,
-      [x + 0.28, 1.1, deskZ + 0.925],
+      [x + 0.28, 1.15, deskZ + 0.946],
       bay % 4 === 0 ? brass : edge,
       8,
     ).rotation.x = Math.PI / 2;
@@ -813,6 +1187,30 @@ export function createHall(): World {
       16,
     );
   }
+  const engraving = document.createElement("canvas");
+  engraving.width = 1024;
+  engraving.height = 116;
+  const ink = engraving.getContext("2d")!;
+  ink.fillStyle = "#b7c5c0";
+  ink.font = "bold 14px monospace";
+  ink.fillText("MODEL   914  /  FIELD TERMINAL", 28, 32);
+  ink.fillText("CRT   CONTROL    •    60 Hz", 28, 74);
+  ink.textAlign = "center";
+  for (const [j, label] of ["LEVEL", "HOLD", "FOCUS"].entries()) {
+    const x = 676 + j * 124;
+    ink.fillText(label, x, 96);
+    for (let n = -5; n <= 5; n++) {
+      const theta = n * 0.24;
+      ink.fillRect(x + Math.sin(theta) * 57, 64 - Math.cos(theta) * 57, 2.8, 6);
+    }
+  }
+  const stencilMap = new THREE.CanvasTexture(engraving);
+  stencilMap.colorSpace = THREE.SRGBColorSpace;
+  const stencil = new THREE.MeshBasicMaterial({
+    map: stencilMap,
+    transparent: true,
+    depthWrite: false,
+  });
   const keyMat = steel(0x384950, 0.52, 0.36);
   const backlight = new THREE.MeshStandardMaterial({
     color: 0xeff6c4,
@@ -867,6 +1265,87 @@ export function createHall(): World {
           keyMat,
           16,
         );
+    const legendCanvas = document.createElement("canvas");
+    legendCanvas.width = 576;
+    legendCanvas.height = 192;
+    const legendCtx = legendCanvas.getContext("2d")!;
+    legendCtx.fillStyle = "rgba(0,0,0,0)";
+    legendCtx.clearRect(0, 0, 576, 192);
+    legendCtx.textAlign = "center";
+    legendCtx.textBaseline = "middle";
+    legendCtx.font = "bold 13px monospace";
+    legendCtx.fillStyle = "#abc1b3";
+    const keyLabels = [
+      "ESC",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "0",
+      "-",
+      "TAB",
+      "Q",
+      "W",
+      "E",
+      "R",
+      "T",
+      "Y",
+      "U",
+      "I",
+      "O",
+      "P",
+      "↵",
+      "CTRL",
+      "A",
+      "S",
+      "D",
+      "F",
+      "G",
+      "H",
+      "J",
+      "K",
+      "L",
+      "RET",
+      "RUN",
+      "SHIFT",
+      "Z",
+      "X",
+      "C",
+      "V",
+      "B",
+      "N",
+      "M",
+      ".",
+      "/",
+      "SHIFT",
+      "SPACE",
+    ];
+    for (let i = 0; i < keyLabels.length; i++) {
+      const col = i % 12;
+      const row = Math.floor(i / 12);
+      legendCtx.fillText(keyLabels[i], 24 + col * 48, 24 + row * 48);
+    }
+    const legendTexture = new THREE.CanvasTexture(legendCanvas);
+    legendTexture.colorSpace = THREE.SRGBColorSpace;
+    const legends = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.06, 0.344),
+      new THREE.MeshBasicMaterial({
+        map: legendTexture,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.78,
+        toneMapped: false,
+      }),
+    );
+    legends.rotation.x = -Math.PI / 2;
+    legends.position.set(x, 1.885, deskZ + 0.551);
+    legends.userData.bankId = 16;
+    root.add(legends);
     const shellBody = new THREE.Mesh(
       new RoundedBoxGeometry(1.42, 1.18, 0.89, 3, 0.069),
       dark,
@@ -874,13 +1353,15 @@ export function createHall(): World {
     shellBody.position.set(x, 2.42, deskZ - 0.415);
     shellBody.userData.bankId = 16;
     shellBody.userData.keepSeparate = true;
+    shellBody.castShadow = true;
+    shellBody.receiveShadow = true;
     root.add(shellBody);
     for (let i = 0; i < 18; i++) {
       addBox(
         root,
         "monitor heat slot",
-        [0.021, 0.26, 0.016],
-        [x - 0.52 + 0.028 * i, 2.06, deskZ + 0.032],
+        [0.007, 0.149, 0.016],
+        [x - 0.599 + 0.014 * i, 2.06, deskZ + 0.032],
         black,
         16,
       );
@@ -893,6 +1374,72 @@ export function createHall(): World {
         16,
       );
     }
+    // A steel yoke and broad foot plate carry each CRT above the console top.
+    addBox(
+      root,
+      "monitor stand neck",
+      [0.23, 0.16, 0.26],
+      [x, 1.79, deskZ - 0.43],
+      supportSteel,
+      16,
+    );
+    const standFoot = new THREE.Mesh(
+      new RoundedBoxGeometry(0.72, 0.065, 0.4, 3, 0.025),
+      edge,
+    );
+    standFoot.position.set(x, 1.797, deskZ - 0.41);
+    standFoot.castShadow = true;
+    root.add(standFoot);
+    // Rear heat exchanger, removable service cover and coax/power strain relief.
+    addBox(
+      root,
+      "CRT rear service panel",
+      [0.83, 0.52, 0.035],
+      [x, 2.39, deskZ - 0.871],
+      consoleFace,
+      16,
+    );
+    for (let vent = 0; vent < 7; vent++) {
+      addBox(
+        root,
+        "CRT rear cooling fin",
+        [0.67, 0.018, 0.025],
+        [x, 2.21 + vent * 0.055, deskZ - 0.895],
+        edge,
+        16,
+      );
+    }
+    for (const side of [-1, 1]) {
+      cylinder(
+        root,
+        0.022,
+        0.022,
+        0.014,
+        [x + side * 0.38, 2.39, deskZ - 0.898],
+        brass,
+        8,
+      ).rotation.x = Math.PI / 2;
+    }
+    addBox(
+      root,
+      "CRT line connector",
+      [0.15, 0.12, 0.11],
+      [x + 0.18, 1.92, deskZ - 0.88],
+      brass,
+      16,
+    );
+    const harness = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(x + 0.18, 1.94, deskZ - 0.91),
+      new THREE.Vector3(x + 0.23, 1.66, deskZ - 1.02),
+      new THREE.Vector3(x + 0.18, 1.36, deskZ - 1.05),
+      new THREE.Vector3(x + 0.26, 0.92, deskZ - 1.02),
+      new THREE.Vector3(x + 0.2, -0.17, deskZ - 1.0),
+    ]);
+    const harnessMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(harness, 32, 0.028, 8, false),
+      black,
+    );
+    root.add(harnessMesh);
     const bezel = new THREE.Mesh(
       new RoundedBoxGeometry(1.235, 0.8, 0.14, 3, 0.052),
       edge,
@@ -923,10 +1470,42 @@ export function createHall(): World {
       root,
       "standby lamp",
       [0.05, 0.026, 0.02],
-      [x + 0.11, 2.04, deskZ + 0.04],
+      [x + 0.063, 2.043, deskZ + 0.04],
       amberGlass,
       16,
     );
+    const legend = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.93, 0.119),
+      stencil,
+    );
+    legend.position.set(x + 0.13, 2.039, deskZ + 0.048);
+    legend.userData.bankId = 16;
+    root.add(legend);
+    for (let j = 0; j < 3; j++) {
+      const nx = x + 0.28 + j * 0.113;
+      cylinder(
+        root,
+        0.035,
+        0.035,
+        0.009,
+        [nx, 2.04, deskZ + 0.088],
+        nickel,
+        24,
+      ).rotation.x = turn;
+      const theta = j * 1.18 - 0.91;
+      addBox(
+        root,
+        "position notch",
+        [0.004, 0.021, 0.003],
+        [
+          nx + 0.023 * Math.sin(theta),
+          2.04 + 0.023 * Math.cos(theta),
+          deskZ + 0.094,
+        ],
+        black,
+        16,
+      ).rotation.z = -theta;
+    }
     const tube = new THREE.PlaneGeometry(1.08, 0.608, 32, 18);
     const coords = tube.attributes.position;
     for (let j = 0; j < coords.count; j++)
@@ -937,15 +1516,50 @@ export function createHall(): World {
           (1 - Math.pow(coords.getY(j) / 0.304, 2)),
       );
 
+    tube.computeVertexNormals();
     const crt = new THREE.Mesh(tube, shellMat);
     crt.position.set(x, 2.55, deskZ + 0.132);
     crt.userData.bankId = 16;
     root.add(crt);
+    const tubeGlass = new THREE.MeshPhysicalMaterial({
+      color: 0x18333c,
+      transparent: true,
+      opacity: 0.012,
+      roughness: 0.24,
+      metalness: 0.08,
+      clearcoat: 0.12,
+      clearcoatRoughness: 0.31,
+      depthWrite: false,
+    });
+    const glassOverlay = new THREE.Mesh(tube.clone(), tubeGlass);
+    glassOverlay.position.set(x, 2.55, deskZ + 0.139);
+    glassOverlay.userData.bankId = 16;
+    root.add(glassOverlay);
+    // A raised selector tab, pair of knurled trim screws and recessed brand
+    // badge make the cathode housing read as assembled equipment.
+    for (const side of [-1, 1]) {
+      const trimScrew = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.018, 0.018, 0.012, 12),
+        brass,
+      );
+      trimScrew.rotation.x = Math.PI / 2;
+      trimScrew.position.set(x + side * 0.567, 2.875, deskZ + 0.116);
+      addBox(
+        root,
+        "screw slot",
+        [0.022, 0.003, 0.002],
+        [x + side * 0.567, 2.875, deskZ + 0.122],
+        dark,
+        16,
+      ).rotation.z = side * 0.4;
+      root.add(trimScrew);
+    }
     const mark = new THREE.Mesh(
       new THREE.PlaneGeometry(0.37, 0.09),
       tagMaterials[x === 0 ? 12 : x < 0 ? 6 : 13],
     );
-    mark.position.set(x - 0.305, 1.915, deskZ + 0.046);
+    mark.scale.setScalar(0.72);
+    mark.position.set(x - 0.463, 1.897, deskZ + 0.046);
     root.add(mark);
   }
   // Telephones, binder trays, paper logs and tactile panel controls.
@@ -966,18 +1580,52 @@ export function createHall(): World {
           0.043,
           0.025,
           [x - 0.12 + c * 0.12, 1.92, deskZ + 0.55 + r * 0.12],
-          edge,
+          r === 1 && c === 1 ? backlight : edge,
           10,
-        ).rotation.x = Math.PI / 2;
-    cylinder(
-      root,
-      0.065,
-      0.065,
-      0.36,
-      [x, 2.03, deskZ + 0.25],
+        );
+    const handsetCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(x - 0.27, 2.03, deskZ + 0.27),
+      new THREE.Vector3(x - 0.22, 2.11, deskZ + 0.27),
+      new THREE.Vector3(x, 2.15, deskZ + 0.27),
+      new THREE.Vector3(x + 0.22, 2.11, deskZ + 0.27),
+      new THREE.Vector3(x + 0.27, 2.03, deskZ + 0.27),
+    ]);
+    const handset = new THREE.Mesh(
+      new THREE.TubeGeometry(handsetCurve, 28, 0.043, 9, false),
+      steel(0x151c1f, 0.29, 0.42),
+    );
+    handset.castShadow = true;
+    root.add(handset);
+    for (const side of [-1, 1]) {
+      const cap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.071, 0.086, 0.085, 16),
+        black,
+      );
+      cap.rotation.z = Math.PI / 2;
+      cap.position.set(x + side * 0.253, 2.029, deskZ + 0.27);
+      root.add(cap);
+      cylinder(
+        root,
+        0.042,
+        0.042,
+        0.018,
+        [x + side * 0.3, 2.029, deskZ + 0.27],
+        brass,
+        12,
+      ).rotation.z = Math.PI / 2;
+    }
+    const cord = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(x + 0.2, 2.05, deskZ + 0.27),
+      new THREE.Vector3(x + 0.37, 1.98, deskZ + 0.31),
+      new THREE.Vector3(x + 0.18, 1.91, deskZ + 0.35),
+      new THREE.Vector3(x + 0.36, 1.89, deskZ + 0.47),
+      new THREE.Vector3(x + 0.24, 1.89, deskZ + 0.61),
+    ]);
+    const cordMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(cord, 48, 0.012, 6, false),
       black,
-      12,
-    ).rotation.x = Math.PI / 2;
+    );
+    root.add(cordMesh);
     addBox(
       root,
       "paper incident log",
@@ -986,26 +1634,205 @@ export function createHall(): World {
       steel(0xc6b894, 0.88, 0.05),
       16,
     );
+    const paperCanvas = document.createElement("canvas");
+    paperCanvas.width = 320;
+    paperCanvas.height = 400;
+    const paperCtx = paperCanvas.getContext("2d")!;
+    paperCtx.fillStyle = "#b9ad8f";
+    paperCtx.fillRect(0, 0, 320, 400);
+    paperCtx.fillStyle = "#394044";
+    paperCtx.font = "bold 19px monospace";
+    paperCtx.fillText("SHIFT LOG / 04", 20, 37);
+    paperCtx.strokeStyle = "#727d78";
+    paperCtx.lineWidth = 2;
+    for (let line = 0; line < 13; line++) {
+      const y = 76 + line * 22;
+      paperCtx.beginPath();
+      paperCtx.moveTo(18, y);
+      paperCtx.lineTo(line % 3 === 0 ? 255 : 291, y);
+      paperCtx.stroke();
+    }
+    paperCtx.fillStyle = "#804c32";
+    paperCtx.font = "bold 17px monospace";
+    paperCtx.fillText("NIGHT OPS", 20, 370);
+    const sheetMaterial = new THREE.MeshStandardMaterial({
+      map: new THREE.CanvasTexture(paperCanvas),
+      roughness: 0.92,
+      metalness: 0,
+    });
+    const sheet = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.48, 0.65),
+      sheetMaterial,
+    );
+    sheet.rotation.x = -Math.PI / 2;
+    sheet.position.set(x, 1.833, deskZ - 0.25);
+    sheet.userData.bankId = 16;
+    root.add(sheet);
+    const clip = new THREE.Mesh(
+      new RoundedBoxGeometry(0.11, 0.025, 0.055, 2, 0.01),
+      brass,
+    );
+    clip.position.set(x, 1.85, deskZ + 0.02);
+    root.add(clip);
   }
-  for (let i = 0; i < 16; i++) {
-    const col = i % 8,
-      row = Math.floor(i / 8),
-      m = new THREE.MeshStandardMaterial({
-        color: i % 4 === 0 ? 0xc78048 : 0x3daba6,
-        emissive: i % 4 === 0 ? 0x51220c : 0x083d39,
-        emissiveIntensity: 0.55,
-      });
+  // Removable archive media and their write-protect tabs.
+  const labelPaper = steel(0xbbad92, 0.88, 0.04);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const disk = new THREE.Group();
+      disk.position.set(
+        side * (1.52 + i * 0.063),
+        1.781 + i * 0.021,
+        deskZ - 0.481 + i * 0.068,
+      );
+      disk.rotation.y = side * (i * 0.14 - 0.12);
+      root.add(disk);
+      addBox(
+        disk,
+        "archive disk",
+        [0.34, 0.018, 0.33],
+        [0, 0, 0],
+        i === 2 ? edge : black,
+        16,
+      );
+      addBox(
+        disk,
+        "write protect",
+        [0.026, 0.004, 0.029],
+        [0.13, 0.01, 0.11],
+        dark,
+        16,
+      );
+      addBox(
+        disk,
+        "stainless shutter",
+        [0.142, 0.003, 0.097],
+        [0, 0.01, -0.114],
+        nickel,
+        16,
+      );
+      addBox(
+        disk,
+        "index aperture",
+        [0.039, 0.003, 0.077],
+        [-0.031, 0.012, -0.11],
+        black,
+        16,
+      );
+      addBox(
+        disk,
+        "adhesive label",
+        [0.245, 0.004, 0.153],
+        [0, 0.01, 0.077],
+        labelPaper,
+        16,
+      );
+      for (let j = 0; j < 3; j++)
+        addBox(
+          disk,
+          "ruled media label",
+          [0.218, j === 0 ? 0.0008 : 0.0004, j === 0 ? 0.018 : 0.003],
+          [0, 0.0125, 0.029 + j * 0.044],
+          j === 0 ? brass : edge,
+          16,
+        );
+    }
+  }
+  // Rear switchboard and airflow path are visible when the visitor circles
+  // the console. Four working fan cages sit in a shared replaceable panel.
+  addBox(
+    root,
+    "console rear distribution spine",
+    [7.72, 0.21, 0.09],
+    [0, 1.32, deskZ - 0.91],
+    consoleFrame,
+    16,
+  );
+  addBox(
+    root,
+    "console rear lower cable raceway",
+    [8.05, 0.19, 0.13],
+    [0, 0.62, deskZ - 0.93],
+    black,
+    16,
+  );
+  addBox(
+    root,
+    "console rear upper cable raceway",
+    [7.82, 0.11, 0.1],
+    [0, 1.55, deskZ - 0.92],
+    black,
+    16,
+  );
+  for (const x of [-2.7, -0.9, 0.9, 2.7]) {
+    const fanRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.15, 0.022, 8, 24),
+      edge,
+    );
+    fanRim.position.set(x, 1.03, deskZ - 0.974);
+    root.add(fanRim);
+    cylinder(
+      root,
+      0.042,
+      0.042,
+      0.028,
+      [x, 1.03, deskZ - 0.981],
+      brass,
+      12,
+    ).rotation.x = Math.PI / 2;
+    for (let vane = 0; vane < 5; vane++) {
+      const angle = (vane * Math.PI * 2) / 5;
+      const fin = new THREE.Mesh(
+        new RoundedBoxGeometry(0.025, 0.12, 0.018, 2, 0.008),
+        edge,
+      );
+      fin.position.set(
+        x + Math.cos(angle) * 0.08,
+        1.03 + Math.sin(angle) * 0.08,
+        deskZ - 0.986,
+      );
+      fin.rotation.z = angle + Math.PI / 2;
+      root.add(fin);
+    }
+  }
+  for (let i = 0; i < 12; i++) {
+    const x = -3.35 + i * 0.61;
     addBox(
       root,
-      "console status key",
-      [0.18, 0.055, 0.18],
-      [-3.55 + col * 0.46, 1.82, deskZ - 0.55 + row * 0.37],
-      m,
+      "rear power connector",
+      [0.2, 0.13, 0.1],
+      [x, 0.84, deskZ - 0.96],
+      i % 3 === 0 ? brass : edge,
       16,
     );
+    for (let pin = 0; pin < 3; pin++)
+      cylinder(
+        root,
+        0.012,
+        0.012,
+        0.015,
+        [x - 0.045 + pin * 0.045, 0.84, deskZ - 1.017],
+        black,
+        8,
+      ).rotation.x = Math.PI / 2;
   }
+  const rearHarness = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-3.6, 0.51, deskZ - 1.04),
+    new THREE.Vector3(-2.4, 0.35, deskZ - 1.08),
+    new THREE.Vector3(-1.2, 0.39, deskZ - 1.08),
+    new THREE.Vector3(0, 0.32, deskZ - 1.08),
+    new THREE.Vector3(1.2, 0.39, deskZ - 1.08),
+    new THREE.Vector3(2.4, 0.35, deskZ - 1.08),
+    new THREE.Vector3(3.6, 0.51, deskZ - 1.04),
+  ]);
+  root.add(
+    new THREE.Mesh(
+      new THREE.TubeGeometry(rearHarness, 64, 0.035, 8, false),
+      black,
+    ),
+  );
   // Operator chairs with polished bent-tube frames and worn upholstery.
-  for (const x of [-2.9, 2.9]) {
+  for (const x of [-1.94, 1.94]) {
     const upholstery = steel(0x202a2c, 0.94, 0.04);
     const seat = new THREE.Mesh(
       new THREE.CapsuleGeometry(0.34, 0.12, 4, 8),
@@ -1187,28 +2014,35 @@ export function createHall(): World {
     );
   });
   // Suspended address boards identify live technical areas with etched type.
-  const signMat = new THREE.MeshStandardMaterial({
-    color: 0xb2c8c4,
-    emissive: 0x3b5e5b,
-    emissiveIntensity: 0.3,
-    roughness: 0.55,
-    metalness: 0.3,
-  });
   for (let i = 0; i < 3; i++) {
     const z = -1 - i * 5.2;
-    addBox(root, "aisle address blade", [2.5, 0.24, 0.11], [0, 6.15, z], black);
-    addBox(
-      root,
-      "etched wayfinding face",
-      [2.32, 0.035, 0.016],
-      [0, 6.15, z + 0.065],
-      signMat,
-    );
+    for (const x of [-1.12, 1.12]) {
+      cylinder(root, 0.012, 0.012, 1.84, [x, 7.13, z], nickel, 8);
+      addBox(
+        root,
+        "ceramic lamp socket",
+        [0.122, 0.123, 0.171],
+        [x, 6.11, z],
+        dark,
+      );
+    }
+    addBox(root, "reflector hood", [2.48, 0.092, 0.41], [0, 6.236, z], dark);
+    for (const side of [-1, 1])
+      cylinder(
+        root,
+        0.029,
+        0.029,
+        2.22,
+        [0, 6.112, z + side * 0.069],
+        sodium,
+        12,
+      ).rotation.z = turn;
+    addBox(root, "reflector lining", [2.39, 0.02, 0.36], [0, 6.18, z], brass);
   }
 
   // Selected contact patches and diffuse fill retain legibility under the
   // glass while keeping a restrained industrial palette.
-  const ambient = new THREE.HemisphereLight(0x64818a, 0x09090a, 0.24);
+  const ambient = new THREE.HemisphereLight(0x99ccff, 0x383139, 0.54);
   scene.add(ambient);
   const key = new THREE.DirectionalLight(0x9bbfc8, 0.68);
   key.position.set(-5, 9, 4);
@@ -1230,6 +2064,12 @@ export function createHall(): World {
     rail.position.set(side * 8.8, 6, -10);
     scene.add(rail);
   }
+  const taskLight = new THREE.PointLight(0xffc899, 32, 10, 1.8);
+  taskLight.position.set(-2.1, 4.85, -4.45);
+  scene.add(taskLight);
+  const spillLight = new THREE.PointLight(0x86caff, 40, 12, 1.8);
+  spillLight.position.set(2.5, 3.4, -3.3);
+  scene.add(spillLight);
   // Dust motes are bounded, faint, and grouped in the high light cone.
   const dustGeo = new THREE.BufferGeometry(),
     dustCount = 180,
@@ -1278,6 +2118,12 @@ export function createHall(): World {
     opacity: 0.82,
     toneMapped: false,
   });
+  for (const x of [-3.55, -1.2, 1.2, 3.55, -1.94, 1.94]) {
+    const shade = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), aoMat);
+    shade.rotation.x = -Math.PI / 2;
+    shade.position.set(x, -0.19, Math.abs(x) === 1.94 ? -4.95 : -7.1);
+    root.add(shade);
+  }
   for (const col of columns) {
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(2.15, 1.96), aoMat);
     halo.rotation.x = -Math.PI / 2;
@@ -1306,12 +2152,16 @@ export function createHall(): World {
     congestion: 0xf0833b,
     saturation: 0xf03b34,
   };
-  const cyan = new THREE.Color(0x85dcff),
+  const fireFog = new THREE.Color(0x4c1511);
+  const cyan = new THREE.Color(0x62cdff),
     red = new THREE.Color(0xff3725);
-  const base = new THREE.Color(1.3, 1.85, 2.1),
-    danger = new THREE.Color(3.8, 0.24, 0.18);
-  const muted = new THREE.Color(0.06, 0.04, 0.05);
-  scene.userData.cleanup = () => mirror.dispose();
+  scene.userData.cleanup = () => {
+    // The renderer owns materials, including the deck shader.
+    mirror.getRenderTarget().dispose();
+    for (const map of displays.panels) map.dispose();
+    boxGeometries.clear();
+    cylinderGeometries.clear();
+  };
   function update(
     s: State,
     t: number,
@@ -1320,16 +2170,24 @@ export function createHall(): World {
     focus: number,
   ) {
     displays.update(s, t, opts, focus);
-    mirror.visible = opts.quality >= 2;
+
     dust.visible = !opts.reduced && opts.quality >= 2;
     const failure = s.phase >= 11 ? Math.min(1, (s.time - 330) / 24) : 0;
-    shellMat.color.setScalar(Math.max(0.015, 1 - failure * 1.3));
-    frost.emissiveIntensity = 0.55 - failure * 0.48;
+    shellMat.color.setScalar(Math.max(0.015, 1 - failure * 1.3) * 1.43);
+    frost.emissiveIntensity = 0.94 - failure * 0.9;
+    sodium.color
+      .setRGB(3.2, 1.36, 0.39)
+      .lerp(red, THREE.MathUtils.smoothstep(s.time, 240, 300))
+      .multiplyScalar(1 - failure * 0.92);
+    tube.color
+      .setRGB(3.2, 3.55, 3.75)
+      .lerp(red, THREE.MathUtils.smoothstep(s.time, 240, 300))
+      .multiplyScalar(1 - failure * 0.985);
     overhead.intensity = 30 * (1 - failure);
     backlight.emissiveIntensity = 1.65 * (1 - failure);
-    amberPane.emissiveIntensity = 0.34 * (1 - failure);
-    key.intensity = 0.58 * (1 - failure);
-    scene.environmentIntensity = 0.16 * (1 - 0.8 * failure);
+    amberPane.emissiveIntensity = 0.68 * (1 - failure);
+    key.intensity = 1.08 * (1 - failure);
+    scene.environmentIntensity = 0.42 * (1 - 0.9 * failure);
     dustGeo.setDrawRange(0, Math.min(dustCount, opts.quality * 55));
     const redWash = s.phase >= 8 ? Math.min(1, (s.time - 240) / 60) : 0;
 
@@ -1353,23 +2211,33 @@ export function createHall(): World {
         "shutdown",
       ].includes(sub.effect);
       const heat = Math.min(1, redWash * 0.94 + (severe ? 0.69 : 0));
-      col.glass.color.copy(cyan).lerp(red, heat);
-      col.glass.emissive.copy(col.glass.color);
-      col.glass.emissiveIntensity = sub.offline ? 0.001 : 0.043 + heat * 0.33;
-      const flicker =
-        opts.steady || opts.reduced
-          ? 1
-          : 0.94 + 0.05 * Math.sin(t * 2.1 + col.section * 4);
-      const mat = col.face.material as THREE.MeshBasicMaterial;
-      mat.opacity = sub.offline ? 0.32 : flicker * 0.77;
-      mat.color.copy(base).lerp(danger, heat);
-      if (sub.offline) mat.color.copy(muted);
+      const u = col.glass.uniforms;
+      u.tint.value.copy(cyan).lerp(red, heat);
+      u.alarm.value = heat;
+      u.detail.value = opts.quality;
+      u.flux.value = sub.offline
+        ? 0.015
+        : (0.91 + 0.1 * Math.cos(col.section * 2.7)) *
+          (opts.steady || opts.reduced
+            ? 1
+            : 0.97 + 0.03 * Math.sin(t * 2.1 + col.section * 4));
+      col.lit.emissive.copy(u.tint.value);
+      col.lit.emissiveIntensity = 0.64 * u.flux.value;
     }
+    taskLight.color.setHex(0xffc899).lerp(red, redWash);
+    taskLight.intensity = 34 * (1 - failure * 0.94);
+    spillLight.color.copy(cyan).lerp(red, redWash);
+    spillLight.intensity = 33 * (1 - failure * 0.93);
+    atmosphericFog.color
+      .setHex(0x263449)
+      .lerp(fireFog, redWash)
+      .multiplyScalar(1 - failure * 0.9);
+    floorLight(opts.quality, redWash, failure);
     const warm = s.phase >= 10 ? 0.02 : s.phase >= 5 ? 0.48 : 1;
     backWarm.intensity = 28 * warm;
     entryCool.intensity = 18 * (s.phase >= 10 ? 0.12 : 1);
     atmosphericFog.density =
-      s.phase >= 10 ? 0.023 : s.phase >= 8 ? 0.016 : 0.0125;
+      s.phase >= 10 ? 0.027 : s.phase >= 8 ? 0.021 : 0.018;
     const positions = dustGeo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < dustCount; i++) {
       const a = dustSeed[i * 3],
@@ -1384,12 +2252,10 @@ export function createHall(): World {
     }
     positions.needsUpdate = true;
   }
-  // Merge static, non-interactive architecture by material. Interactive
-  // columns and display planes remain separate for ray picking and updates.
+  // Batch cabinet hardware across banks. Keep the owner of each triangle
+  // on the CPU for picking, without splitting each material into 15 draws.
   root.updateMatrixWorld(true);
-  const dynamicMaterials = new Set<THREE.Material>(
-    columns.map((c) => c.indicator),
-  );
+
   const candidates: THREE.Mesh[] = [];
   root.traverse((object) => {
     if (object instanceof THREE.Mesh) candidates.push(object);
@@ -1400,6 +2266,7 @@ export function createHall(): World {
       material: THREE.Material;
       geometries: THREE.BufferGeometry[];
       bankId?: number;
+      owners: number[];
     }
   >();
   for (const mesh of candidates) {
@@ -1407,19 +2274,23 @@ export function createHall(): World {
       mesh.userData.keepSeparate ||
       mesh === mirror ||
       Array.isArray(mesh.material) ||
-      mesh.material.transparent ||
-      dynamicMaterials.has(mesh.material)
+      (mesh.material.transparent && mesh.material !== aoMat)
     )
       continue;
     const bankId = mesh.userData.bankId as number | undefined;
     const geometry = mesh.geometry.clone();
     geometry.applyMatrix4(mesh.matrixWorld);
-    const key = mesh.material.uuid + ":" + (bankId ?? "hall");
+    const key =
+      mesh.material.uuid +
+      ":" +
+      (bankId !== undefined && bankId < 15 ? "columns" : (bankId ?? "hall")) +
+      (geometry.index ? ":indexed" : ":flat");
     let batch = batches.get(key);
     if (!batch) {
-      batch = { material: mesh.material, geometries: [], bankId };
+      batch = { material: mesh.material, geometries: [], bankId, owners: [] };
       batches.set(key, batch);
     }
+    if (bankId !== undefined && bankId < 15) batch.owners.push(bankId);
     batch.geometries.push(geometry);
     mesh.removeFromParent();
   }
@@ -1430,6 +2301,19 @@ export function createHall(): World {
     const mesh = new THREE.Mesh(merged, batch.material);
     mesh.name = "merged static hall architecture";
     if (batch.bankId !== undefined) mesh.userData.bankId = batch.bankId;
+    if (batch.owners.length && batch.owners.some((id) => id !== batch.bankId)) {
+      const triangles = (g: THREE.BufferGeometry) =>
+        (g.index?.count ?? g.attributes.position.count) / 3;
+      const owners = new Uint8Array(triangles(merged));
+      let start = 0;
+      batch.geometries.forEach((geo, i) => {
+        const end = start + triangles(geo);
+        owners.fill(batch.owners[i], start, end);
+        start = end;
+      });
+      mesh.userData.owners = owners;
+    }
+    if (batch.material === aoMat) mesh.renderOrder = 1;
     mesh.castShadow = false;
     mesh.receiveShadow = true;
     scene.add(mesh);
@@ -1451,7 +2335,7 @@ export function blocked(x: number, z: number): boolean {
     }
   // Console island and operator chairs, approached from the front aisle.
   if (Math.abs(x) < 4.5 && z > -8.1 && z < -6.1) return true;
-  for (const cx of [-2.9, 2.9])
+  for (const cx of [-1.94, 1.94])
     if (Math.hypot(x - cx, z + 4.95) < 0.58) return true;
   // Maintenance cabinets along both perimeter service routes.
   for (const cx of [-8, 8])

@@ -50,8 +50,8 @@ export class Director {
     const drift = o.reduced ? 0 : Math.sin(t * 0.077);
     this.apply(
       shot(
-        [1.2 + 0.3 * drift, 1.94 + 0.12 * drift, 2.5 - 1.2 * drift],
-        [-1.8, 2.66, -10],
+        [-1.62 + 0.46 * drift, 2.48 + 0.15 * drift, 4.84 - 0.83 * drift],
+        [-1.48, 2.75, -10],
         49,
       ),
     );
@@ -82,12 +82,12 @@ export class Director {
   }
   private cue(s: State, i: number, u: number): Shot {
     const aisle = shot(
-      [0.72 + u * 0.5, 1.3 + u * 0.45, 5.1 - u * 6.4],
-      [2.3, 2.62, -9],
+      [1.65 - u * 2.35, 1.04 + u * 1.95, 6.4 - u * 6.4],
+      [0.35, 2.94, -9],
       47,
     );
     const reverse = shot(
-      [-1.02 + u * 0.8, 2.16 - u * 0.54, -17 + 7 * u],
+      [-1.02 + u * 0.8, 3.7 + u * 0.63, -20 + 6 * u],
       [0.4, 2.35, 5],
       46,
     );

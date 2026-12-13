@@ -278,6 +278,27 @@ function seedText(x: CanvasRenderingContext2D, ix: number) {
   const arr = fileRows[ix] ?? fileRows[0];
   return arr;
 }
+function pixelSprite(
+  x: CanvasRenderingContext2D,
+  rows: string[],
+  colors: Record<string, string>,
+  left: number,
+  top: number,
+  cell: number,
+) {
+  x.save();
+  x.shadowBlur = 0;
+  rows.forEach((row, y) => {
+    for (let col = 0; col < row.length; col++) {
+      const color = colors[row[col] ?? "."];
+      if (color) {
+        x.fillStyle = color;
+        x.fillRect(left + col * cell, top + y * cell, cell + 0.14, cell + 0.14);
+      }
+    }
+  });
+  x.restore();
+}
 function drawIcon(
   x: CanvasRenderingContext2D,
   e: Effect,
@@ -289,91 +310,162 @@ function drawIcon(
     cy = h * 0.51,
     pulse = 0.8 + 0.2 * Math.sin(t * 4);
   if (e === "cookie") {
-    // Original mechanical blue cookie-eater, drawn from geometric shapes.
-    x.save();
-    x.translate(cx, cy);
-    x.scale(pulse, pulse);
-    x.fillStyle = "#2588a8";
-    x.beginPath();
-    x.ellipse(-8, 0, 56, 39, 0, 0, Math.PI * 2);
-    x.fill();
-    x.fillStyle = "#54c4df";
-    x.beginPath();
-    x.ellipse(-17, -10, 39, 23, -0.12, 0, Math.PI * 2);
-    x.fill();
-    x.fillStyle = "#08202a";
-    x.beginPath();
-    x.arc(-35, -18, 9, 0, 7);
-    x.arc(-1, -18, 9, 0, 7);
-    x.fill();
-    x.fillStyle = "#fff0cc";
-    x.beginPath();
-    x.arc(-33, -19, 3, 0, 7);
-    x.arc(1, -19, 3, 0, 7);
-    x.fill();
-    x.strokeStyle = "#f3bf77";
-    x.lineWidth = 8;
-    x.beginPath();
-    x.arc(-12, 12, 25, 0.12, Math.PI - 0.12);
-    x.stroke();
-    x.fillStyle = "#d9a865";
-    x.beginPath();
-    x.arc(65, 14, 19, 0, Math.PI * 2);
-    x.fill();
-    x.fillStyle = "#382a20";
-    for (const [a, b] of [
-      [58, 9],
-      [68, 19],
-      [70, 8],
-      [61, 22],
-    ]) {
-      x.beginPath();
-      x.arc(a, b, 2.8, 0, 7);
-      x.fill();
+    // A newly drawn clockwork cookie-eater in chunky, phosphor-pixel art.
+    const mouth = Math.floor(t * 3) % 2;
+    const robot = [
+      "........ddYYdd........",
+      ".....dddCCCCCCddd.....",
+      "...ddCbbbbbbCCCCBdd...",
+      "..dCbCCCCCCCCCCCBBBd..",
+      ".dCbBddddddddddddBBBd.",
+      ".dCBdkWWWWkkWWWWkdBBd.",
+      "dBCBdkWWkkWWWWkkWdBBBd",
+      "dBCBdkWWkkWWWWkkWdBBBd",
+      "dBCBdkWWWWkkWWWWkdBBBd",
+      "dBCBBddddddddddddBBBRd",
+      ".dBCBBBBCCCCCCBBBBBRd.",
+      "..dBBddddddddddddBRd..",
+      "..dBdWWWkkkkkkWWWdRd..",
+      "..dBdkkkkkkkkkkkkdRd..",
+      "..dBdkkYYkkkkYYkkdRd..",
+      "...dBddddddddddddRd...",
+      "....dBBBBBBBBBBBRd....",
+      ".....ddRRRRRRRRdd.....",
+      ".....dYYd....dYYd.....",
+    ];
+    if (!mouth) {
+      robot[12] = "..dBdWWWWWWWWWWWWdRd..";
+      robot[13] = "..dBBddddddddddddRRd..";
+      robot[14] = "..dBBBBBBBBBBBBBRRRd..";
+      robot[15] = "...dBBBBBBBBBBBBRRd...";
     }
+    const colors = {
+      d: "#03121d",
+      B: "#0963b8",
+      C: "#19bbed",
+      W: "#fdfcdf",
+      b: "#adf5ff",
+      k: "#100a22",
+      Y: "#ffaf3f",
+      R: "#17367b",
+    };
+    x.save();
+    const hop = Math.sin(t * 3.2) * 3;
+    pixelSprite(x, robot, colors, cx - 88, cy - 79 + hop, 8);
+    // Rotating status beacon, jaw lights and a cookie hopping toward the mouth.
+    x.fillStyle = "#f5b86a";
+    x.fillRect(cx - 14, cy - 91 + hop, 28, 7);
+    x.fillStyle = "#54e8f2";
+    x.fillRect(cx - 4, cy - 101 + hop, 8, 10);
+    const cookieX = cx + 75 - 72 * Math.pow((t * 1.5) % 1, 2);
+    const cookieY = cy + 7 - 9 * Math.sin(t * 1.5 * Math.PI);
+    x.fillStyle = "#d69a50";
+    x.fillRect(cookieX, cookieY, 31, 31);
+    x.fillStyle = "#f1c47d";
+    x.fillRect(cookieX + 5, cookieY - 5, 21, 7);
+    x.fillStyle = "#402c20";
+    for (const [dx, dy] of [
+      [7, 8],
+      [20, 13],
+      [12, 23],
+      [25, 4],
+    ])
+      x.fillRect(cookieX + dx, cookieY + dy, 5, 5);
     x.restore();
     x.fillStyle = "#ffe0a5";
-    x.font = "bold 19px monospace";
+    x.font = "bold 17px monospace";
     x.textAlign = "center";
-    x.fillText("COOKIE PLEASE", cx, cy + 62);
+    x.fillText(mouth ? "CHOMP / PLEASE" : "COOKIE / PLEASE", cx, cy + 92);
   } else if (e === "rabbit") {
-    const n = Math.min(6, 1 + Math.floor(t * 1.25));
+    const n = Math.min(9, 1 + Math.floor(t * 1.7));
+    const rabbitRows = [
+      "......ddd....ddd......",
+      ".....deeed..deeed.....",
+      "....depppeddeppped....",
+      "....deeee....eeee....",
+      "......deeeeeee........",
+      ".....deewwwweeed.......",
+      "....deewwkewweeed......",
+      "....deewwwweeeed.......",
+      ".....deeeeeeeed........",
+      "......deeeeed...........",
+      "......deeeekeed..........",
+      ".....deeeeeeekeed........",
+      "....deeeeeeeeeeed.......",
+      "....deeeeeeeeeeed.......",
+      ".....deee..deee..........",
+      "....dd......dd...........",
+    ];
+    const rabbitColors = {
+      d: "#1a1920",
+      e: "#d8e2e4",
+      w: "#fff7df",
+      k: "#39434c",
+      p: "#e7a9b0",
+    };
     for (let i = 0; i < n; i++) {
       const xx = cx + Math.cos(i * 2.4 + t * 0.55) * ((i % 3) * 17 + 5),
-        yy = cy + Math.sin(i * 1.7 + t * 0.6) * ((i % 2) * 19 + 4);
+        yy = cy + Math.sin(i * 1.7 + t * 0.6) * ((i % 2) * 15 + 4);
       x.save();
       x.translate(xx, yy);
-      x.scale(0.52, 0.52);
-      x.fillStyle = i % 2 ? "#eee6de" : "#c9d5dc";
-      x.beginPath();
-      x.ellipse(0, 7, 23, 17, 0, 0, 7);
-      x.ellipse(9, -18, 7, 21, -0.18, 0, 7);
-      x.ellipse(-4, -19, 7, 20, 0.15, 0, 7);
-      x.fill();
-      x.fillStyle = "#cb5761";
-      x.beginPath();
-      x.arc(8, -1, 3, 0, 7);
-      x.fill();
+      x.rotate(Math.sin(t * 2 + i * 9) * 0.12);
+      const s = 0.6 + ((i * 7) % 5) * 0.13;
+      x.scale(s, s);
+      x.fillStyle = "rgba(12,4,9,.55)";
+      x.fillRect(-24, 25, 48, 5);
+      x.imageSmoothingEnabled = false;
+      pixelSprite(x, rabbitRows, rabbitColors, -42, -42, 4);
+      // A quick ear twitch and hop keep each replica alive as it spreads.
+      x.fillStyle = i % 3 === 0 ? "#ffd1a3" : "#ff9b83";
+      if (Math.sin(t * 4 + i * 3) > 0.45) x.fillRect(-6, -39, 4, 5);
       x.restore();
     }
   } else if (e === "flu") {
     x.save();
     x.translate(cx, cy);
-    x.rotate(t * 0.35);
+    const sweep = Math.sin(t * 1.2) * 15;
     x.strokeStyle = "#a4eac0";
-    x.lineWidth = 5;
+    x.lineWidth = 3;
     x.beginPath();
-    x.arc(0, 0, 34, 0, 7);
+    x.arc(0, 0, 59, -1.4, 1.4);
     x.stroke();
-    for (let i = 0; i < 8; i++) {
-      x.rotate(Math.PI / 4);
-      x.fillStyle = "#a4eac0";
-      x.fillRect(31, -4, 12, 8);
+    x.fillStyle = "#69e0ab";
+    x.beginPath();
+    x.arc(sweep, 0, 34, 0, Math.PI * 2);
+    x.fill();
+    x.strokeStyle = "#dbffe7";
+    x.lineWidth = 3;
+    x.beginPath();
+    x.arc(sweep, 0, 24, -1.1, 1.1);
+    x.stroke();
+    // Long glass syringe with an advancing treatment dose.
+    x.save();
+    x.rotate(-0.7);
+    x.fillStyle = "#c9fff0";
+    x.fillRect(30, -9, 65, 18);
+    x.fillStyle = "#62e2bb";
+    x.fillRect(34, -5, 20 + ((t * 12) % 31), 10);
+    x.strokeStyle = "#f4ffe7";
+    x.lineWidth = 3;
+    x.strokeRect(30, -9, 65, 18);
+    x.beginPath();
+    x.moveTo(95, 0);
+    x.lineTo(118, 0);
+    x.moveTo(23, -15);
+    x.lineTo(23, 15);
+    x.stroke();
+    for (let mark = 0; mark < 4; mark++) {
+      x.beginPath();
+      x.moveTo(52 + mark * 9, -5);
+      x.lineTo(52 + mark * 9, 0);
+      x.stroke();
     }
-    x.fillStyle = "#d6ffe6";
-    x.font = "bold 24px monospace";
-    x.textAlign = "center";
-    x.fillText("Rx", 0, 9);
+    x.restore();
+    x.fillStyle = "#ffe3a5";
+    x.fillRect(-7, -7, 14, 14);
+    x.fillStyle = "#1b4133";
+    x.fillRect(-2, -5, 4, 10);
+    x.fillRect(-5, -2, 10, 4);
     x.restore();
   } else if (e === "zero") {
     x.save();

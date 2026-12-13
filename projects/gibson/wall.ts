@@ -143,25 +143,114 @@ export function videoWall(scene: T.Scene) {
     );
     rect(350, 480, s.evidence * 5.6, 5, mint);
   }
-  function bunny(x: number, y: number, f: number, n: number) {
+  const rabbitRows = [
+    "....dd....dd....",
+    "...dCCd..dCCd...",
+    "...dCpd..dpCd...",
+    "...dCpd..dpCd...",
+    "...dCpd..dpCd...",
+    "....dCCddCCd....",
+    "...dCCCCCCCCd...",
+    "..dCCWWCCWWCCd..",
+    "..dCCWKCCKWCCd..",
+    "..dCCccWWccCCd..",
+    "...dCCCWWCCCd...",
+    "....dCCCCCCd.dd.",
+    "...dCCWWWWCCdWWd",
+    "...dCCWWWWCCdWd.",
+    "....dCWWWWCCdd..",
+    "..ddCCddddCCdd..",
+    ".dcccCd..dCcccd.",
+    "..dddd....dddd..",
+  ];
+  const rabbitPalettes = [
+    {
+      d: "#220810",
+      C: "#fa4c3b",
+      W: "#fff1d1",
+      K: "#270811",
+      p: "#ffaaa1",
+      c: "#ff9575",
+    },
+    {
+      d: "#210a14",
+      C: "#f45b52",
+      W: "#f8f3dc",
+      K: "#210811",
+      p: "#ffbbc0",
+      c: "#ff9c9c",
+    },
+    {
+      d: "#251018",
+      C: "#e93f35",
+      W: "#fff5dd",
+      K: "#220810",
+      p: "#ee9cab",
+      c: "#ff8168",
+    },
+    {
+      d: "#190c1a",
+      C: "#ef626b",
+      W: "#fff0d7",
+      K: "#1d0a18",
+      p: "#d9a0d2",
+      c: "#ff9d9e",
+    },
+  ];
+  const rabbitSprites = rabbitPalettes.map((palette, variant) =>
+    [0, 1].map((pose) => {
+      const sprite = document.createElement("canvas");
+      sprite.width = 56;
+      sprite.height = 68;
+      const q = sprite.getContext("2d")!;
+      for (let row = 0; row < rabbitRows.length; row++) {
+        const line = rabbitRows[row]!;
+        for (let col = 0; col < line.length; col++) {
+          const ch = line[col] ?? ".";
+          if (ch === ".") continue;
+          q.fillStyle = palette[ch as keyof typeof palette] ?? palette.C;
+          const twitch = pose && row < 4 && col < 7 ? 4 - row : 0;
+          q.fillRect(3 + col * 3 + twitch, 3 + row * 3, 3, 3);
+        }
+      }
+      // Tiny cut-glass cuff and a unique cheek glint distinguish the copies.
+      q.fillStyle = ["#ffd179", "#8df2ed", "#c29dff", "#a9e4a7"][variant]!;
+      q.fillRect(23 + (variant % 3), 39, 4, 3);
+      q.fillRect(36, 30 + (variant % 2), 3, 3);
+      return sprite;
+    }),
+  );
+  function bunny(
+    x: number,
+    y: number,
+    f: number,
+    n: number,
+    variant = 0,
+    clean = false,
+  ) {
     c.save();
     c.translate(x, y);
-    c.rotate(0.09 * Math.sin(f));
-    c.scale(n, n);
-    c.fillStyle = "#100615";
-    c.fillRect(-24, -19, 48, 36);
-    c.fillStyle = "#ff543d";
-    for (const side of [-1, 1]) {
-      c.beginPath();
-      c.ellipse(side * 11, -23, 5, 20, side * 0.24 + Math.cos(f) * 0.09, 0, 7);
-      c.fill();
-    }
+    const hop = Math.max(0, Math.sin(f * 2.4 + variant)) * 7,
+      scale = n * (1.07 + 0.095 * Math.sin(f * 0.7 + variant));
+    c.translate(0, -hop);
+    c.rotate(0.045 * Math.sin(f + variant));
+    c.scale(scale, scale);
+    c.fillStyle = "rgba(5,2,8,.58)";
     c.beginPath();
-    c.ellipse(0, 1, 20, 15, 0, 0, 7);
+    c.ellipse(0, 31 + hop / scale, 24 + hop, 5, 0, 0, Math.PI * 2);
     c.fill();
-    rect(-10, -4, 5, 6, "#fff6da");
-    rect(5, -4, 5, 6, "#fff6da");
-    rect(-3, 4, 6, 4, "#17080c");
+    c.imageSmoothingEnabled = false;
+    const sprite =
+      rabbitSprites[variant % rabbitSprites.length]![
+        Math.floor(f * 2 + variant) % 2
+      ]!;
+    if (clean) c.globalAlpha = 0.48;
+    c.drawImage(sprite, -28, -35, 56, 68);
+    if (clean) {
+      c.globalAlpha = 0.7;
+      rect(-29, -34, 58, 3, "#83f0cf");
+      rect(-29, 30, 58, 3, "#83f0cf");
+    }
     c.restore();
   }
   function takeover(e: Effect, s: State, t: number, age: number) {
@@ -176,24 +265,68 @@ export function videoWall(scene: T.Scene) {
         e === "rabbit"
           ? 1 + Math.floor(131 * p * p)
           : Math.floor(132 * (1 - p));
-      for (let i = 0; i < count; i++) {
-        const j = (i * 29 + 61) % 132;
-        bunny(
-          48 + (j % 17) * 74,
-          137 + Math.floor(j / 17) * 65 + Math.sin(i + t * 4) * 7,
-          i + t * 4,
-          1.08,
-        );
+      const sweepX = ((age * 150) % 1550) - 100;
+      // Growth originates around administration, then fans out over the bank grid.
+      for (let i = count - 1; i >= 0; i--) {
+        const j = (i * 47) % 132,
+          radius = Math.sqrt(j / 131),
+          angle = j * 2.39996,
+          x = 640 + Math.cos(angle) * 615 * radius,
+          y = 360 + Math.sin(angle) * 267 * radius,
+          size =
+            i === 0
+              ? e === "rabbit"
+                ? 3.7
+                : 1.6
+              : (e === "rabbit" ? 1.45 : 1.25) *
+                (0.88 + ((i * 17) % 9) * 0.039);
+        const restored = e === "flu" && x < sweepX;
+        bunny(x, y, i * 0.71 + t * 3.4, size, i % 4, restored);
       }
       if (e === "flu") {
-        const x = ((age * 150) % 1550) - 100;
+        const x = sweepX;
         const g = c.createLinearGradient(x - 365, 0, x, 0);
         g.addColorStop(0, "#26d59000");
         g.addColorStop(1, "#38e4c2a8");
         c.fillStyle = g;
         c.fillRect(x - 365, 78, 365, 562);
         rect(x, 80, 4, 550, "#ccffdf");
+        for (let i = 0; i < 22; i++) {
+          const sy = 105 + ((i * 83 + age * 97) % 510);
+          rect(
+            x - 18 - ((i * 13) % 76),
+            sy,
+            12,
+            3,
+            i % 2 ? "#dcfff0" : "#70ffc8",
+          );
+        }
         glyph(e, t, x, 338, 300);
+        rect(22, 92, 226, 58, "#061a16cc");
+        text("FLU SHOT / REPAIR", 34, 118, 17, "#aaffd0");
+        text(
+          "BANKS RESTORED  " + Math.floor((x + 100) / 100),
+          34,
+          139,
+          13,
+          mint,
+        );
+      } else {
+        // Keep the attack readable by separating the tiled banks from its red frontier.
+        rect(0, 72, W, 575, "#24080b14");
+        const glow = c.createRadialGradient(640, 355, 30, 640, 355, 590);
+        glow.addColorStop(0, "#ff2c2422");
+        glow.addColorStop(1, "#ff1e1400");
+        c.fillStyle = glow;
+        c.fillRect(0, 72, W, 575);
+        rect(19, 80, 472, 40, "#190915e6");
+        text(
+          "REPLICATION FRONTIER  /  " + count + " INSTANCES",
+          27,
+          109,
+          18,
+          "#ffb69a",
+        );
       }
     } else if (e === "gpi" || e === "fsi" || e === "incoming") {
       rect(0, 73, W, 565, "#00091ada");
@@ -215,11 +348,55 @@ export function videoWall(scene: T.Scene) {
           7,
           i % 2 ? red : mint,
         );
-        text("L" + (100 + i), x - 18, y, 16);
+        if (i % (e === "incoming" ? 1 : 4) === 0)
+          text("L" + String(100 + i).padStart(2, "0"), x - 20, y, 14);
       }
-      rect(469, 263, 342, 180, "#071021");
-      text(n > 10 ? "GPI / FSI" : "RELAY", 507, 348, 46, mint);
-      text(s.sessions + " CARRIERS", 530, 398, 25);
+      if (n > 10) {
+        c.strokeStyle = "#a8f5f0a0";
+        c.lineWidth = 2;
+        c.beginPath();
+        c.ellipse(
+          640,
+          353,
+          140 + Math.sin(t * 2) * 7,
+          75 + Math.sin(t * 2) * 5,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        c.ellipse(640, 353, 211, 111, 0, 0, Math.PI * 2);
+        c.stroke();
+        for (let k = 0; k < 12; k++) {
+          const a = t * 0.55 + (k * Math.PI) / 6,
+            nx = 640 + Math.cos(a) * 224,
+            ny = 353 + Math.sin(a) * 118;
+          c.fillStyle = k % 3 ? "#71eaf0" : "#ff936d";
+          c.fillRect(nx - 4, ny - 4, 8, 8);
+        }
+      }
+      rect(469, 263, 342, 180, "#071021ee");
+      c.strokeStyle = n > 10 ? "#ff8a6b" : "#78dce2";
+      c.lineWidth = 2;
+      c.strokeRect(469, 263, 342, 180);
+      text(
+        n > 10
+          ? e === "gpi"
+            ? "GPI / RELAY CRAWL"
+            : "FSI / SCATTER WAVE"
+          : "INCOMING CARRIERS",
+        491,
+        327,
+        25,
+        mint,
+      );
+      text(s.sessions + " ACTIVE SESSIONS", 491, 368, 21, gold);
+      text(
+        "PERIMETER / " + (n > 10 ? "BREACHED" : "MONITORING"),
+        491,
+        407,
+        16,
+        n > 10 ? red : mint,
+      );
     } else if (e === "shutdown") {
       for (let j = 0; j < 72; j++) {
         const v = Math.sin(87.1 * j + t * 0.8);
@@ -235,13 +412,102 @@ export function videoWall(scene: T.Scene) {
         46,
         red,
       );
+    } else if (e === "cookie") {
+      // The local system console becomes a framed CRT interruption window.
+      rect(302, 83, 676, 530, "#020b12ee");
+      c.strokeStyle = "#48d6ed";
+      c.lineWidth = 3;
+      c.strokeRect(302, 83, 676, 530);
+      c.strokeStyle = "#b7f5ff70";
+      c.lineWidth = 1;
+      c.strokeRect(309, 90, 662, 516);
+      rect(310, 91, 660, 46, "#0c2634");
+      text(
+        "TERMINAL INTERRUPTION   /   COOKIE SERVICE",
+        331,
+        122,
+        22,
+        "#85e9f5",
+      );
+      const pulse = 0.96 + 0.04 * Math.sin(t * 3.5);
+      c.save();
+      c.translate(640, 348);
+      c.scale(pulse, pulse);
+      c.translate(-640, -348);
+      c.shadowColor = "#27d9ff";
+      c.shadowBlur = 6;
+      glyph(e, t, 640, 348, 450);
+      c.restore();
+      text("TYPE COOKIE TO FEED", 414, 551, 30, "#ffd18a");
+      text(
+        "MEMORY PRESSURE  " + Math.round(100 - s.memory) + "%",
+        419,
+        583,
+        18,
+        "#9beaf1",
+      );
+      for (let i = 0; i < 8; i++) {
+        const bx = 418 + i * 52;
+        rect(
+          bx,
+          594,
+          42,
+          4,
+          i < Math.round((100 - s.memory) / 12.5) ? "#f3a95e" : "#23505b",
+        );
+      }
+    } else if (e === "kernel") {
+      rect(0, 73, W, 570, "#08050ad0");
+      for (let ring = 0; ring < 6; ring++) {
+        c.strokeStyle =
+          ["#ff714f", "#ffbf73", "#df5648", "#f7d18e"][ring % 4] + "cc";
+        c.lineWidth = 3 + (ring % 2);
+        c.beginPath();
+        c.ellipse(
+          640,
+          350,
+          90 + ring * 64,
+          40 + ring * 35,
+          t * 0.08 * (ring % 2 ? 1 : -1),
+          0,
+          Math.PI * 2,
+        );
+        c.stroke();
+      }
+      for (let j = 0; j < 34; j++) {
+        const a = j * 2.399 + t * 0.16,
+          r = 70 + (j % 9) * 46,
+          xx = 640 + Math.cos(a) * r,
+          yy = 350 + Math.sin(a) * r * 0.48;
+        rect(xx - 3, yy - 3, 6, 6, j % 3 ? "#ff805c" : "#ffe5aa");
+      }
+      const core = c.createRadialGradient(640, 350, 6, 640, 350, 123);
+      core.addColorStop(0, "#fff4d8");
+      core.addColorStop(0.16, "#ffb15f");
+      core.addColorStop(0.55, "#b73637");
+      core.addColorStop(1, "#210d1b00");
+      c.fillStyle = core;
+      c.beginPath();
+      c.arc(640, 350, 123, 0, Math.PI * 2);
+      c.fill();
+      rect(350, 522, 580, 70, "#08070be8");
+      text("SYSTEM COMMAND PROCESSOR", 377, 551, 21, "#ffcb88");
+      text(
+        "TIMING COHERENCE  " + Math.max(0, 100 - Math.round(age * 4)) + "%",
+        377,
+        578,
+        17,
+        "#ff806a",
+      );
     } else {
       rect(372, 98, 536, 505, "#010912ed");
-      c.shadowColor = e === "cookie" ? "#17c9ff" : red;
-      c.shadowBlur = 15;
+      c.strokeStyle = "#ff9c70";
+      c.lineWidth = 2;
+      c.strokeRect(372, 98, 536, 505);
+      c.shadowColor = red;
+      c.shadowBlur = 18;
       glyph(e, t, 640, 325, 538);
       c.shadowBlur = 0;
-      if (e === "cookie") text("TYPE COOKIE TO FEED", 459, 568, 30);
     }
   }
   let previous = "";
@@ -256,14 +522,28 @@ export function videoWall(scene: T.Scene) {
       const e = s.phase === 11 ? "shutdown" : (hit?.effect ?? "normal");
       const age =
         s.mode === "explore" ? Math.max(0, t - (hit?.since || 0)) : s.elapsed;
+      // Every cinematic effect uses the supplied simulation clock. Pause,
+      // chapter jumps and playback speed therefore stay deterministic.
       const f = o.reduced ? 0 : o.steady ? t * 0.38 : t;
       const key = [
         s.mode,
         e,
         focus,
-        Math.floor(t * 10),
+        Math.floor(f * 10),
+        Math.floor(age * (o.reduced ? 1 : 10)),
         s.decisions,
         s.phase,
+        Math.round(s.memory),
+        Math.round(s.cpu),
+        Math.round(s.health),
+        s.sessions,
+        s.tanker,
+        s.history.length,
+        s.sections
+          .map((x) => `${x.effect}:${Math.round(x.level)}:${x.offline ? 1 : 0}`)
+          .join("|"),
+        Math.round(s.evidence),
+        s.relay ? 1 : 0,
       ].join("/");
       if (previous === key) return;
       previous = key;

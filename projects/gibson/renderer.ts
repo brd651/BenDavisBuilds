@@ -15,6 +15,10 @@ const grade = new T.ShaderMaterial({
     depth: { value: null },
     px: { value: new T.Vector2() },
     clock: { value: 0 },
+    eye: { value: new T.Matrix4() },
+    plane: { value: new T.Vector2() },
+    emergency: { value: 0 },
+    power: { value: 1 },
     fade: { value: 0 },
     detail: { value: 0 },
     focus: { value: 8 },
@@ -25,40 +29,89 @@ const grade = new T.ShaderMaterial({
   fragmentShader: `
   varying vec2 p;
   uniform sampler2D picture,depth;
-  uniform vec2 px;
+  uniform vec2 px,plane;
+  uniform mat4 eye;
+  uniform float emergency,power;
   uniform float clock,fade,detail,focus,motion;
   uniform bool steady;
   float rangeAt(vec2 uv){return .055/(1.-texture2D(depth,uv).r*.99938889);}
   float noise(vec2 v){return fract(52.982*fract(dot(v,vec2(.06711,.005837))));}
+  // Reconstruct view space from the depth attachment. A spiral kernel
+  // distinguishes neighbouring surfaces from coplanar samples on sloping metal.
+  vec3 viewPoint(vec2 uv){
+    return vec3((uv*2.-1.)*plane,-1.)*rangeAt(uv);
+  }
+  float occlusion(vec3 pos){
+    vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
+    float occ=0.;
+    float size=clamp(.32/(-pos.z*plane.y*px.y),5.,40.);
+    vec2 a=vec2(.707,.707);
+    for(int i=0;i<12;i++){
+      a=mat2(-.737,-.676,.676,-.737)*a;
+      vec2 k=px*a*(1.5+size*float(i)/12.);
+      vec3 delta=viewPoint(p+k)-pos;
+      float len=max(.0001,length(delta));
+      occ+=max(0.,dot(n,delta)/len-.105)*(1.-smoothstep(.012,.58,len));
+    }
+    return max(.29,1.-occ*.198);
+  }
+  // Analytically integrate soft pools of suspended haze up to the first
+  // surface. The fittings spaced along the aisle are the light sources.
+  float shaft(vec3 start,vec3 ray,vec3 source,vec3 scale){
+    vec3 x=(start-source)*scale;
+    vec3 v=ray*scale;
+    float a=clamp(-dot(x,v)/dot(v,v),0.,1.);
+    x+=v*a;
+    return exp(-dot(x,x))*smoothstep(.0,.15,a);
+  }
+  vec3 scattering(vec3 pos){
+    vec3 ray=mat3(eye)*pos,origin=eye[3].xyz;
+    vec3 warm=vec3(1.,.34,.088);
+    vec3 cool=vec3(.24,.64,1.);
+    vec3 light=vec3(0.);
+    for(int i=0;i<3;i++){
+      vec3 center=vec3(0.,6.11,-1.-5.2*float(i));
+      light+=warm*(.16*shaft(origin,ray,center,vec3(.73,2.3,1.35))
+          +.052*shaft(origin,ray,center-vec3(.0,.67,.0),vec3(.57,.84,.51)));
+      float z=1.-8.*float(i+1);
+      light+=cool*.047*(shaft(origin,ray,vec3(1.93,5.98,z),vec3(1.05,.69,.63))+
+        shaft(origin,ray,vec3(-1.93,5.98,z),vec3(1.05,.69,.63)));
+    }
+    return power*mix(light,vec3(light.r+light.b,.08*light.g,.028*light.b),emergency);
+  }
   void main(){
     vec2 d=p-.5;
     float rim=dot(d,d);
     vec3 c=texture2D(picture,p).rgb;
     if(detail>1.){
-      float z=rangeAt(p);
-      float coc=detail>2.?smoothstep(.42,1.45,abs(z-focus)/max(1.,z)):0.;
-      vec3 blur=vec3(0.);
-      float occ=0.;
-      vec2 a=vec2(.707,.707);
-      for(int i=0;i<8;i++){
-        a=mat2(-.737,-.676,.676,-.737)*a;
-        float k=(float(i)+1.)/8.;
-        vec2 offset=a*px;
-        if(detail>2.){
-          float dz=z-rangeAt(p+offset*(1.+k*8.));
-          occ+=smoothstep(.01,.09,dz)*(1.-smoothstep(.12,1.,dz));
-          blur+=texture2D(picture,p+offset*(1.+3.*coc)+motion*d*.016*k).rgb;
+      vec3 pos=viewPoint(p);
+      float z=-pos.z;
+      if(detail>2.){
+        float ao=occlusion(pos);
+        float coc=smoothstep(.37,1.8,abs(z-focus)/max(1.,z));
+        vec3 blur=vec3(0.);
+        vec2 a=vec2(.707,.707);
+        for(int i=0;i<8;i++){
+          a=mat2(-.737,-.676,.676,-.737)*a;
+          float k=(float(i)+1.)/8.;
+          blur+=textureLod(picture,p+a*px*(.76+2.7*coc)+motion*d*.016*k,0.).rgb;
         }
+        c=mix(c,blur/8.,min(.8,.125+coc*.44+motion*.48));
+        c*=mix(ao,1.,smoothstep(.07,.84,max(c.b,c.r)));
+        c+=scattering(pos);
       }
-      if(detail>2.) c=mix(c,blur/8.,min(.75,coc*.35+motion*.55))*(1.-occ*.024);
-      vec3 haze=textureLod(picture,p,3.).rgb*.19+textureLod(picture,p,5.).rgb*.34;
-      c+=haze*smoothstep(.012,.19,max(haze.r,max(haze.g,haze.b)));
-      if(detail>3.&&!steady)c.r=mix(c.r,texture2D(picture,p+d*rim*.004).r,.19);
+      vec3 tight=textureLod(picture,p,2.).rgb;
+      vec3 haze=textureLod(picture,p,4.).rgb*.19+textureLod(picture,p,6.).rgb*.245;
+      c+=haze*smoothstep(.018,.22,max(haze.r,max(haze.g,haze.b)));
+      c+=max(vec3(0.),tight-.42)*.17;
+      if(detail>3.&&!steady)c.r=mix(c.r,texture2D(picture,p+d*rim*.003).r,.16);
     }
-    c=pow(max(c,vec3(0.)),vec3(1.18))*vec3(1.07,1.09,1.21);
-    c=c*(1.+c*.15)/(.84+c*.47);
-    c*=1.-.86*rim;
-    c+=vec3(.0008,.001,.003);
+    // Compress each highlight into the shoulder, preserving saturation in
+    // backlit glass. Fine grain is added after the display transfer.
+    c=pow(max(c,vec3(0.)),vec3(1.16))*vec3(1.28,1.18,1.26);
+    c=c*(1.+c*.076)/(.88+c*.66);
+    c*=1.-.92*rim;
+    c+=vec3(.00043,.00074,.00138);
     gl_FragColor=vec4(c,1.);
     #include <colorspace_fragment>
     if(!steady)gl_FragColor.rgb+=(noise(gl_FragCoord.xy+mod(clock,120.))-.5)*.024;
@@ -72,6 +125,19 @@ export function renderer(canvas: HTMLCanvasElement) {
     alpha: false,
   });
   const floating = gl.extensions.has("EXT_color_buffer_float");
+  // RGBA16F sample counts can differ from the hardware maximum.
+  const context = gl.getContext() as WebGL2RenderingContext;
+  const multisample =
+    floating &&
+    [context.RGBA16F, context.DEPTH_COMPONENT24].every((format) =>
+      context
+        .getInternalformatParameter(
+          context.RENDERBUFFER,
+          format,
+          context.SAMPLES,
+        )
+        ?.includes(4),
+    );
   const target = new T.WebGLRenderTarget(1, 1, {
     type: floating ? T.HalfFloatType : T.UnsignedByteType,
     depthTexture: new T.DepthTexture(1, 1),
@@ -90,7 +156,7 @@ export function renderer(canvas: HTMLCanvasElement) {
   const env = pmrem.fromScene(room, 0.035);
   room.dispose();
   pmrem.dispose();
-  const hall = createHall();
+  const hall = createHall(floating);
   hall.scene.environment = env.texture;
   hall.scene.environmentIntensity = 0.35;
   const director = new Director(hall);
@@ -110,7 +176,9 @@ export function renderer(canvas: HTMLCanvasElement) {
     const hit = cast
       .intersectObjects(director.world.scene.children, true)
       .find((h) => h.object.userData.bankId != null);
-    return hit?.object.userData.bankId ?? -1;
+    if (!hit) return -1;
+    const data = hit.object.userData;
+    return data.owners?.[hit.faceIndex ?? -1] ?? data.bankId;
   };
   function draw(s: State, t: number, o: Options, focus: number, dt: number) {
     if (o.quality !== lastQ) {
@@ -131,7 +199,7 @@ export function renderer(canvas: HTMLCanvasElement) {
     }
     const scale =
       Math.min(
-        devicePixelRatio,
+        Math.max(devicePixelRatio, lastQ === 4 ? 1.35 : 1),
         [1, 1, 1.2, 1.65, 2.5][lastQ],
         Math.sqrt(
           ([1, 1, 2.1, 4.1, 8.3][lastQ] * 1e6) / (innerWidth * innerHeight),
@@ -139,6 +207,13 @@ export function renderer(canvas: HTMLCanvasElement) {
       ) * factor;
     const w = Math.max(1, Math.floor(innerWidth * scale)),
       h = Math.max(1, Math.floor(innerHeight * scale));
+    // Resolve geometry coverage in the offscreen buffer before grading.
+    const samples =
+      lastQ >= 3 && multisample && w * h < 3150000 && factor > 0.83 ? 4 : 0;
+    if (target.samples !== samples) {
+      target.dispose();
+      target.samples = samples;
+    }
     if (target.width !== w || target.height !== h) {
       gl.setSize(w, h, false);
       target.setSize(w, h);
@@ -170,6 +245,13 @@ export function renderer(canvas: HTMLCanvasElement) {
     gl.render(world.scene, cam);
     u.detail.value = o.quality;
     u.clock.value = t;
+    u.eye.value.copy(cam.matrixWorld);
+    u.plane.value.set(
+      1 / cam.projectionMatrix.elements[0],
+      1 / cam.projectionMatrix.elements[5],
+    );
+    u.power.value = 1 - T.MathUtils.smoothstep(s.time, 330, 354);
+    u.emergency.value = T.MathUtils.smoothstep(s.time, 240, 300);
     u.fade.value = director.fade;
     u.steady.value = o.steady;
     u.focus.value =
@@ -215,6 +297,10 @@ export function renderer(canvas: HTMLCanvasElement) {
     draw,
     pick,
     dispose,
-    prewarm: () => gl.compileAsync(hall.scene, cam),
+    prewarm: async () => {
+      if (gl.extensions.has("KHR_parallel_shader_compile"))
+        await gl.compileAsync(hall.scene, cam);
+      else gl.compile(hall.scene, cam);
+    },
   };
 }

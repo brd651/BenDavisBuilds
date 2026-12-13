@@ -156,6 +156,70 @@ export function roomDetails(p: Node3, index: number) {
     c = districts[f.zone].tint;
   for (const side of [-1, 1]) {
     const n = group(p, side * 7.72, 0, -0.59);
+    n.scaling.set(0.82, 0.64, 0.93);
+    n.position.y = 1.45;
+    const bridge = group(p, side * 7.8, 0, -2.25);
+    part(bridge, ink, 0, 1.1, 0, 7.62, 2.2, 2.8, "hex");
+    part(bridge, chrome, 0, 2, 0, 7.94, 0.21, 2.98, "hex");
+    for (let j = -1; j <= 1; j++) {
+      const k = group(bridge, j * 2.4, 2.36, 0.17);
+      k.rotation.x = 0.35;
+      part(k, steel, 0, 0, 0, 2.13, 1.15, 0.36);
+      part(k, ink, 0, 0, -0.184, 1.97, 0.97, 0.075);
+      for (let a = 0; a < 5; a++)
+        part(
+          k,
+          a % 3 ? c : light,
+          -0.35 + a * 0.14,
+          0.32 - a * 0.154,
+          -0.25,
+          0.63 + 0.14 * a,
+          0.064,
+          0.038,
+        );
+      for (let a = 0; a < 6; a++)
+        part(
+          k,
+          a % 3 ? chrome : gold,
+          -0.72 + a * 0.26,
+          -0.66,
+          -0.59,
+          0.18,
+          0.085,
+          0.22,
+        );
+    }
+    for (const s of [-1, 1]) {
+      const x = side * 7.8 + s * 3.28;
+      part(p, ink, x, 0.63, -4.48, 0.63, 1.26, 0.63, "tube");
+      part(p, steel, x, 1.24, -4.48, 1.33, 0.38, 1.11, "hex");
+      part(p, steel, x, 1.76, -4.93, 1.28, 1.16, 0.29).rotation.x = -0.16;
+    }
+    for (let j = 0; j < 3; j++) {
+      const rail = part(
+        p,
+        j === 1 ? gold : steel,
+        side * (3.64 + j * 0.48),
+        9.61,
+        -7,
+        0.38,
+        15,
+        0.38,
+        "tube",
+      );
+      rail.rotation.x = 1.57;
+      part(
+        p,
+        chrome,
+        side * (3.64 + j * 0.48),
+        8.67,
+        -1,
+        0.42,
+        2.36,
+        0.42,
+        "tube",
+      );
+    }
     part(n, steel, 0, 4.34, -0.05, 9.52, 7.8, 0.38);
     part(n, ink, 0, 4.32, -0.38, 8.92, 6.89, 0.33);
     for (const k of [-1, 1])

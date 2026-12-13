@@ -8,10 +8,10 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { roles } from "./scenario.ts";
 export { Mesh };
-export const ink = "#192449",
-  steel = "#526590",
-  chrome = "#b8cff4",
-  light = "#82ffff",
+export const ink = "#18212d",
+  steel = "#505963",
+  chrome = "#b4bfc0",
+  light = "#82eee1",
   hot = "#ff447a",
   gold = "#ffbc49";
 export function group(p: TransformNode | null = null, x = 0, y = 0, z = 0) {
@@ -31,7 +31,11 @@ export function mat(c: string) {
     m.specularColor = new Color3(0.39, 0.42, 0.48);
     m.specularPower = 32;
     m.emissiveColor = color.scale(
-      [steel, ink, chrome].includes(c) ? 0.12 : 0.3,
+      [steel, ink, chrome].includes(c)
+        ? 0.028
+        : [light, hot].includes(c)
+          ? 0.52
+          : 0.061,
     );
     materials.set(c, m);
   }
@@ -137,13 +141,32 @@ function paint(label: string, tint: string, tile = false) {
     true,
   );
   const ctx = tex.getContext() as CanvasRenderingContext2D;
-  ctx.fillStyle = tile ? "#34456c" : "#101d41";
+  ctx.fillStyle = tile ? "#48525b" : "#101d41";
   ctx.fillRect(0, 0, 512, 512);
   ctx.lineWidth = 5;
-  ctx.strokeStyle = tile ? "#192744" : tint;
+  ctx.strokeStyle = tile ? "#20242c" : tint;
   ctx.strokeRect(4, 4, 504, tile ? 504 : 120);
   if (tile) {
-    ctx.strokeStyle = "#65779d";
+    for (let j = 0; j < 512; j++) {
+      ctx.fillStyle =
+        "rgba(21,18,11," + 0.12 * (0.5 + 0.5 * Math.sin(j * 38.713)) + ")";
+      ctx.fillRect(0, j, 512, 1);
+    }
+    for (let k = 0; k < 6; k++) {
+      ctx.strokeStyle = k === 2 ? "#a6905e" : "#343e45";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, 303 + k * 12);
+      ctx.lineTo(240 - k * 4, 303 + k * 12);
+      ctx.lineTo(344 - k * 4, 407 + k * 12);
+      ctx.lineTo(512, 407 + k * 12);
+      ctx.stroke();
+      ctx.fillStyle = "#928261";
+      ctx.beginPath();
+      ctx.arc(345 - k * 4, 407 + k * 12, 5, 0, 6.283);
+      ctx.fill();
+    }
+    ctx.strokeStyle = "#95a5aa";
     ctx.lineWidth = 2;
     ctx.strokeRect(10, 10, 492, 492);
     for (const x of [24, 488])
@@ -155,7 +178,7 @@ function paint(label: string, tint: string, tile = false) {
       ctx.fillStyle = i === 0 ? tint : "#223251";
       ctx.fillRect(60 + i * 15, 37, 10, 18);
     }
-    ctx.strokeStyle = "#41557d";
+    ctx.strokeStyle = "#596463";
     ctx.lineWidth = 9;
     ctx.beginPath();
     ctx.moveTo(0, 225);
@@ -214,6 +237,8 @@ export function sign(
 }
 export function consoleUnit(p: Node3, x: number, z: number, c: string) {
   const n = group(p, x, 0, z);
+  // Keep the display below the low shoulder camera on the relay approach.
+  n.scaling.y = 0.75;
   lathe(
     n,
     steel,

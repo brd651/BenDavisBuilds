@@ -1,3 +1,5 @@
+import { instantiate } from "./workshop.ts";
+import { horizon, contact } from "./atmosphere.ts";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
@@ -7,6 +9,7 @@ import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { part, group, light, hot, mat, gold, ink, chrome } from "./assets.ts";
+import foil from "./meshes/foil.glb";
 import { hero, type Pose } from "./cast.ts";
 import { city, carriage } from "./world.ts";
 import { cameraDistance, floor, type Player } from "./movement.ts";
@@ -21,6 +24,7 @@ import { episodes } from "./episodes.ts";
 import type { State } from "./simulation.ts";
 import { options, type Incident } from "./progress.ts";
 export function renderer(canvas: HTMLCanvasElement) {
+  horizon(canvas);
   const engine = new Engine(canvas, false, {
     alpha: true,
     stencil: false,
@@ -31,32 +35,42 @@ export function renderer(canvas: HTMLCanvasElement) {
   scene.clearColor = new Color4(0, 0, 0, 0);
   scene.skipPointerMovePicking = true;
   scene.fogMode = Scene.FOGMODE_LINEAR;
-  scene.fogStart = 22;
-  scene.fogEnd = 108;
+  scene.fogStart = 28;
+  scene.fogEnd = 174;
   const camera = new FreeCamera("follow", new Vector3(0, 6, -10), scene);
   camera.minZ = 0.08;
-  camera.maxZ = 160;
+  camera.maxZ = 360;
   const fill = new HemisphericLight("sky", new Vector3(0, 1, 0), scene);
-  fill.groundColor = Color3.FromHexString("#7665a8");
-  fill.intensity = 0.8;
-  const sun = new DirectionalLight("sun", new Vector3(-0.69, -1, 0.46), scene);
+  fill.groundColor = Color3.FromHexString("#685f53");
+  fill.intensity = 0.61;
+  const sun = new DirectionalLight(
+    "sun",
+    new Vector3(-0.72, -0.96, 0.52),
+    scene,
+  );
   sun.intensity = 1.09;
   const glow = new PointLight("bounce", new Vector3(0, 4, 0), scene);
   glow.range = 16;
   glow.intensity = 0.72;
+  const rim = new DirectionalLight(
+    "rim",
+    new Vector3(0.36, -0.27, -0.94),
+    scene,
+  );
+  rim.diffuse = new Color3(0.63, 0.72, 1);
+  rim.specular = new Color3(0.72, 0.86, 1);
+  rim.intensity = 0.42;
   const world = city(),
     models = roles.map((_, i) => hero(i)),
     beacon = part(group(), gold, 0, 0, 0, 0.74, 0.93, 0.74, "cone");
   beacon.rotation.z = Math.PI;
   const ring = part(group(), light, 0, 0.15, 0, 2, 2, 2, "ring"),
     pulse = part(group(), gold, 0, 0, 0, 1, 2, 1, "ring");
-  const shade = part(group(), ink, 0, 0.065, 0, 1.48, 0.024, 1.12, "tube");
-  const board = group();
-  part(board, chrome, 0, 0, 0, 1.29, 0.34, 2.8, "orb");
-  for (const s of [-1, 1]) {
-    part(board, ink, s * 0.55, 0, 0, 0.24, 0.39, 2.31, "orb");
-    part(board, light, s * 0.52, 0, -1.07, 0.23, 0.24, 0.83, "orb");
-  }
+  const shade = contact(group(), "feet");
+  const board = instantiate(foil).root;
+  const jets = [-1, 1].map((s) =>
+    part(board, light, s * 0.42, -0.04, -1.46, 0.151, 0.071, 0.471, "orb"),
+  );
   const shuttle = carriage();
   const shield = part(group(), "#48bbec", 0, 0, 0, 3.9, 3.9, 3.9, "orb");
   shield.material!.alpha = 0.26;
@@ -105,9 +119,10 @@ export function renderer(canvas: HTMLCanvasElement) {
         d = districts[zone],
         ep = s ? episodes[s.id] : undefined;
       const danger = (s && !s.cut ? ep?.zone : event?.zone) === zone;
+      scene.fogEnd = intro || arrival ? 248 : 174;
       const color = danger ? (ep?.color ?? hot) : d.tint;
-      if (zoneLast !== color + mode) {
-        zoneLast = color + mode;
+      if (zoneLast !== color + mode + p.room) {
+        zoneLast = color + mode + p.room;
         document.body.dataset.sky = danger
           ? "alert"
           : p.room >= 0 || zone === 8
@@ -115,11 +130,27 @@ export function renderer(canvas: HTMLCanvasElement) {
             : "city";
         scene.fogColor = Color3.FromHexString(danger ? "#a95a99" : d.haze);
         glow.diffuse = Color3.FromHexString(choose ? roles[role].color : color);
+        fill.intensity = p.room >= 0 ? 0.49 : 0.62;
+        glow.intensity = p.room >= 0 ? 1.58 : danger ? 1.26 : 0.79;
+        sun.intensity = p.room >= 0 ? 0.82 : 1.04;
         sun.diffuse = danger
           ? new Color3(1, 0.43, 0.48)
-          : new Color3(1, 0.91, 0.78);
+          : Color3.FromHexString(
+              [
+                "#fff2d6",
+                "#d2e2ff",
+                "#ffd594",
+                "#ffd9c4",
+                "#ede2ff",
+                "#f6ecd6",
+                "#fff2c6",
+                "#ffe8b7",
+                "#ffb692",
+              ][zone],
+            );
       }
-      glow.position.set(p.x + 2, p.y + 4, p.z + 1);
+      rim.setEnabled(preview || confrontation || photo || mode === "report");
+      glow.position.set(p.x + 2, p.y + 4, p.z + (p.room >= 0 ? 3 : 1));
       world.update(
         t,
         dt,
@@ -150,7 +181,13 @@ export function renderer(canvas: HTMLCanvasElement) {
           t,
           dt,
           speed,
-          choose && cast > 0 ? "cast" : p.board ? "board" : pose,
+          choose && cast > 0
+            ? "cast"
+            : p.board
+              ? "board"
+              : p.dash > 0
+                ? "dodge"
+                : pose,
         );
       });
       const ground = floor(p, p.room, p.upper);
@@ -161,13 +198,16 @@ export function renderer(canvas: HTMLCanvasElement) {
           !confrontation &&
           mode !== "travel",
       );
-      shade.position.set(p.x, ground + 0.074, p.z);
+      shade.position.set(p.x, ground + 0.086, p.z);
       shuttle.setEnabled(mode === "travel" && p.board);
       shuttle.position.set(p.x, p.y + 0.63, p.z);
       shuttle.rotation.y = p.heading;
       board.setEnabled(p.board && !confrontation && mode !== "travel");
       board.position.set(p.x, height - 0.14, p.z);
       board.rotation.y = p.heading;
+      for (const j of jets)
+        j.scaling.z =
+          0.29 + Math.min(1.2, speed * 0.054) + 0.09 * Math.sin(t * 19);
       board.rotation.z = 0.055 * Math.sin(t * 2);
       ring.setEnabled(!!target && mode === "play");
       if (target) ring.position.set(target.x, ground + 0.2, target.z);
@@ -199,13 +239,15 @@ export function renderer(canvas: HTMLCanvasElement) {
         const k = Math.min(1, film / (arrival ? 5.65 : 7)),
           b = arrival && ep ? districts[ep.zone] : districts[0];
         pos.set(
-          b.x + (arrival ? Math.cos(k * 3) * 32 : -17 + 17 * k),
-          b.y + 4 + 32 * (1 - k),
-          b.z + (arrival ? -26 - 13 * Math.sin(k * 3) : -52 + 34 * k),
+          b.x + (arrival ? Math.cos(k * 3) * (72 - 35 * k) : -52 + 52 * k),
+          b.y + 4 + (arrival ? 62 : 78) * (1 - k),
+          b.z + (arrival ? -32 - 28 * (1 - k) : -78 + 60 * k),
         );
-        camera.setTarget(new Vector3(b.x, b.y + 5 + 11 * (1 - k), b.z + 6));
+        camera.setTarget(
+          new Vector3(b.x, b.y + 5 + (arrival ? 43 : -4) * (1 - k), b.z + 6),
+        );
       } else if (preview || mode === "report") {
-        pos.set(p.x, 1.57 + p.y, p.z - (choose ? 4.43 : 5.31));
+        pos.set(p.x, 1.75 + p.y, p.z - (choose ? 4.81 : 5.08));
         camera.setTarget(new Vector3(p.x - 1.47, 1.68 + p.y, p.z));
       } else if (mode === "travel") {
         pos.set(p.x - 7, p.y + 5, p.z - 10);
@@ -225,10 +267,15 @@ export function renderer(canvas: HTMLCanvasElement) {
             options.shake && cast > 0 && !options.motion
               ? 0.04 * Math.sin(t * 51)
               : 0;
-        if (r < 2.3) models[role].root.setEnabled(false);
+        if (!photo && r < 2.3) models[role].root.setEnabled(false);
+        const close = photo ? Math.min(1, Math.max(0, (3 - r) / 2)) : 0;
         const ideal = new Vector3(
           p.x - r * Math.sin(p.yaw),
-          height + 1.7 + r * p.pitch + j,
+          height +
+            1.7 +
+            (2.955 * [1, 1.065, 0.96, 1.021][role] - 1.7) * close +
+            r * p.pitch +
+            j,
           p.z - r * Math.cos(p.yaw),
         );
         if (
@@ -241,7 +288,13 @@ export function renderer(canvas: HTMLCanvasElement) {
           pos.copyFrom(ideal);
         else Vector3.LerpToRef(pos, ideal, Math.min(1, dt * 17), pos);
         camera.setTarget(
-          new Vector3(p.x, height + Math.min(2.16, 1.54 + r * 0.107), p.z),
+          new Vector3(
+            p.x,
+            height +
+              (1 - close) * Math.min(2.16, 1.54 + r * 0.107) +
+              close * 2.955 * [1, 1.065, 0.96, 1.021][role],
+            p.z,
+          ),
         );
       }
       modeLast = mode;

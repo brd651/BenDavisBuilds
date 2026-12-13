@@ -66,6 +66,8 @@ export function blocked(p: Point, room: number, upper: boolean) {
   if (room >= 0)
     return (
       (Math.abs(p.x) < 2.3 && Math.abs(p.z - 9) < 2.3) ||
+      (Math.abs(p.x) > 4.36 && Math.abs(p.z + 2.25) < 1.33) ||
+      (Math.abs(p.x) > 8.65 && Math.abs(p.z - 4.49) < 1.82) ||
       (Math.abs(Math.abs(p.x) - 9) < 1.45 && Math.abs(p.z + 7) < 2)
     );
   return obstacles.some((b) => distance(p, b) < b.r);
@@ -153,7 +155,8 @@ export function cameraDistance(p: Player) {
           (!p.upper &&
             Math.abs(q.z) < 0.8 &&
             (Math.abs(q.x) > 2 || Math.abs(p.z) >= 4)) ||
-          (Math.abs(q.x) < 2 && Math.abs(q.z - 9) < 2)
+          (Math.abs(q.x) < 2 && Math.abs(q.z - 9) < 2) ||
+          (Math.abs(q.x) > 8 && Math.abs(q.z - 4.49) < 1.92 && !p.upper)
         : obstacles.some((b) => distance(q, b) < b.r)
     )
       return Math.max(0.6, r - 0.18);

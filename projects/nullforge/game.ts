@@ -158,7 +158,7 @@ export function start() {
   }
   function menu() {
     fresh();
-    screen("menu", "Nullforge", "Inside the System  /  02  •  The Empty Seal");
+    screen("menu", "Nullforge", "Inside the System  /  03  •  The Empty Seal");
     text("A city of working programs. Five incidents. One missing Guardian.");
     const saved = resumeData();
     button(
@@ -184,7 +184,7 @@ export function start() {
     button("Settings", () => settings(menu));
     button("Controls", () => controls(menu));
     button("About", () => {
-      screen("info", "About", "Alpha 0.2.0", menu);
+      screen("info", "About", "Alpha 0.3.0", menu);
       text(
         "An original fictional adventure inspired by the Nullforge lab. All events run in your browser with synthetic data. The Undercore and residents are fiction. Starting another run replaces the autosave. Your journal stays.",
       );
@@ -298,6 +298,7 @@ export function start() {
     button("Back", back);
   }
   function arrive() {
+    sound("enclosure");
     film = 0;
     sound("field");
     resume();
@@ -976,14 +977,17 @@ export function start() {
     drawMap(radar, p, e?.zone ?? incident?.zone ?? -1, guide);
   }
   function zoom(a: number) {
-    p.zoom = Math.max(2.5, Math.min(mode === "photo" ? 25 : 11, p.zoom + a));
+    p.zoom = Math.max(
+      mode === "photo" ? 0.68 : 2.5,
+      Math.min(mode === "photo" ? 25 : 11, p.zoom + a),
+    );
   }
   window.onkeydown = (e) => {
     if (e.repeat) return;
     if (e.code === "Escape") {
       if (mode === "play") pause();
       else if (mode === "photo") {
-        p.zoom = Math.min(11, p.zoom);
+        p.zoom = Math.max(2.5, Math.min(11, p.zoom));
         resume();
       } else previous();
       return;

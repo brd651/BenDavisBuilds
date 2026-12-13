@@ -20,7 +20,7 @@ export const projects: Project[] = [
     thumbnail: "nullforge.webp",
     description:
       "Ride the Skyrail through nine districts of a fictional city inside my homelab. Follow five connected incidents in The Empty Seal, or take the discovery tour and see how the city works.",
-    version: "0.2.0",
+    version: "0.3.0",
     status: "Playable alpha",
     categories: ["Cybersecurity", "3D adventure"],
     stack: ["Babylon.js", "TypeScript", "Web Audio"],

@@ -1,3 +1,4 @@
+import { substrate } from "./atmosphere.ts";
 import "@babylonjs/core/Meshes/instancedMesh";
 import {
   group,
@@ -29,34 +30,47 @@ import { episodes } from "./episodes.ts";
 import type { Player } from "./movement.ts";
 import type { State } from "./simulation.ts";
 import type { Incident } from "./progress.ts";
-export function carriage() {
-  const n = group();
-  part(n, chrome, 0, 0, 0, 3.1, 1.88, 7.2, "orb");
-  part(n, ink, 0, 0.29, 0, 2.94, 1.79, 6.21, "orb");
-  for (const s of [-1, 1]) {
-    part(n, gold, s * 1.08, -0.39, 0, 0.57, 0.71, 6.39, "orb");
-    for (let j = 0; j < 3; j++)
-      part(n, light, s * 1.366, 0.21, j * 1.23 - 1.31, 0.14, 0.54, 0.88);
-    part(n, hot, s * 0.91, -0.42, -2.91, 0.38, 0.38, 0.62, "orb");
-  }
-  merge(n);
-  return n;
+import freight from "./meshes/freight.glb";
+import patrol from "./meshes/patrol.glb";
+import express from "./meshes/express.glb";
+import { instantiate } from "./workshop.ts";
+export function carriage(i = 0) {
+  return instantiate(i % 4 === 2 ? freight : i % 4 === 3 ? patrol : express)
+    .root;
 }
 export function city() {
   const outskirts = group(),
     land = group();
   outskirts.parent = land;
+  const horizon = group(land);
+  substrate(horizon);
   for (let j = 0; j < 86; j++) {
     const a = j * 2.4,
-      r = 109 + (j % 7) * 8,
+      r = 132 + (j % 7) * 8,
       x = r * Math.cos(a),
       z = r * Math.sin(a),
       h = 8 + ((j * 13) % 47);
-    part(outskirts, j % 2 ? steel : ink, x, h / 2 - 10, z, 8, h + 20, 8, "hex");
-    part(outskirts, chrome, x, h + 1, z, 7.8, 2, 7.8, "cap");
-    part(outskirts, j % 3 ? light : gold, x, h - 2, z, 8.2, 0.54, 8.2, "hex");
-    if (j % 3) part(outskirts, steel, x, h + 5, z, 1.54, 12, 1.52, "cone");
+    const type = j % 5;
+    const shape = type === 0 ? "box" : "hex";
+    part(horizon, j % 2 ? steel : ink, x, h / 2 - 13, z, 8, h + 26, 8, shape);
+    part(horizon, chrome, x, h, z, 8.21, 0.84, 8.21, shape);
+    if (type === 0 || type === 1) {
+      for (let k = -1; k <= 1; k++)
+        part(
+          horizon,
+          k ? steel : ink,
+          x + k * 2.41,
+          h + 2,
+          z,
+          1.13,
+          4 + type * 2,
+          6,
+        );
+    } else if (type === 2)
+      part(horizon, chrome, x, h + 2.5, z, 5.23, 5, 5.23, "cap");
+    else part(horizon, steel, x, h + 2, z, 1.06, 9, 1.06);
   }
+  merge(horizon);
   for (let i = 0; i < 9; i++) {
     const d = districts[i];
     part(outskirts, ink, d.x, d.y - 2.6, d.z, 47, 4, 47);
@@ -80,12 +94,25 @@ export function city() {
       part(bridge, s > 0 ? gold : light, s * 3.46, 0.11, 0, 0.22, 0.09, len);
       part(bridge, chrome, s * 4.86, 0.72, 0, 0.18, 1.38, len);
     }
-    part(n, ink, 7, 6.2, 0, 0.68, 0.74, 64);
-    part(n, light, 7, 6.5, 0, 0.75, 0.12, 64);
-    for (const z of [-18, 18]) part(n, steel, 7, 1, z, 0.64, 10, 0.68, "hex");
+    const grade = (b.y - a.y) / 16;
+    const atHeight = (z: number) => grade * Math.max(-8, Math.min(8, z));
+    const rail = group(n, 0, 6.2, 0);
+    if (grade) {
+      for (const z of [-20, 0, 20]) {
+        const segment = group(rail, 7, atHeight(z), z);
+        segment.rotation.x = z === 0 ? bridge.rotation.x : 0;
+        part(segment, ink, 0, 0, 0, 0.68, 0.74, z === 0 ? len : 24);
+        part(segment, light, 0, 0.3, 0, 0.75, 0.12, z === 0 ? len : 24);
+      }
+    } else {
+      part(n, ink, 7, 6.2, 0, 0.68, 0.74, 64);
+      part(n, light, 7, 6.5, 0, 0.75, 0.12, 64);
+    }
+    for (const z of [-18, 18])
+      part(n, steel, 7, 1 + atHeight(z), z, 0.64, 10, 0.68, "hex");
     const line = group(land, n.position.x, n.position.y, n.position.z);
     line.rotation.y = n.rotation.y;
-    const train = carriage();
+    const train = carriage(j);
     train.parent = line;
     const lane = group(line);
     lane.rotation.x = bridge.rotation.x;
@@ -94,17 +121,50 @@ export function city() {
       a.parent = lane;
       return a;
     });
-    return { train, streams, line };
+    return { train, streams, line, atHeight, grade };
   });
   merge(outskirts);
   const lod = districts.map((d, i) => {
     const block = group();
-    for (let j = -1; j <= 1; j++) {
-      const h = j === 0 ? (i ? 22 : 36) : 15 + i;
-      part(block, steel, j * 15, h / 2, 15, 8, h, 8, "tube");
-      part(block, d.tint, j * 15, h - 1, 15, 8.1, 1, 8.1, "tube");
-      part(block, chrome, j * 15, h + 1, 15, 5, 6, 5, "cone");
+    for (const [j, [x, z]] of [
+      [-15, -13],
+      [15, -13],
+      [-15, 14],
+      [15, 14],
+      [0, 16],
+    ].entries()) {
+      const h =
+        j === 4
+          ? [33, 25, 21, 24, 27, 32, 31, 20, 15][i]
+          : [17, 21, 22, 16][j] + ((i * 7 + j * 4) % 9);
+      const shape = i === 5 || i === 3 || i === 7 ? "box" : "hex";
+      part(block, steel, x, h / 2, z, 8.31, h, 8.31, shape);
+      part(block, d.tint, x, h * 0.78, z, 8.57, 0.85, 8.57, shape);
+      part(block, ink, x, h - 2, z, 8.74, 2, 8.74, shape);
+      part(block, chrome, x, h, z, 8.58, 0.72, 8.58, shape);
+      if (i === 1 || i === 4 || i === 6)
+        part(
+          block,
+          i === 1 ? d.tint : chrome,
+          x,
+          h + 1.38,
+          z,
+          4.37,
+          4,
+          4.37,
+          "cap",
+        );
+      else if (i === 0 && j === 4)
+        part(block, gold, x, h + 2, z, 3.17, 7, 3.17, "cone");
+      else
+        for (let k = 0; k < 3; k++)
+          part(block, steel, x + k * 2 - 2, h + 0.8, z, 1.21, 3.3, 5.64);
     }
+    for (let j = 0; j < 5; j++) {
+      part(block, ink, 0, 0.07, 4 * j - 10, 45, 0.21, 0.711);
+      part(block, steel, 4 * j - 10, 0.01, 0, 0.93, 0.23, 46);
+    }
+    part(block, steel, 0, 8.74, 6, 22, 0.61, 5.78);
     merge(block);
     block.parent = land;
     block.position.set(d.x, d.y, d.z);
@@ -114,7 +174,7 @@ export function city() {
   let room = -1,
     hall: ReturnType<typeof chamber> | undefined;
   const people = Array.from({ length: 4 }, (_, i) => hero(i, true));
-  const workers = Array.from({ length: 7 }, () => bot("civil"));
+  const workers = Array.from({ length: 7 }, (_, i) => bot("civil", i));
   const alarm = part(group(), hot, 0, 0, 0, 12, 1.25, 12, "ring");
   const crystal = part(group(), gold, 0, 0, 0, 0.67, 1, 0.67, "hex");
   const eventBot = bot("crawler");
@@ -131,7 +191,32 @@ export function city() {
     part(joint, gold, 15, 39, 0, 32, 0.19, 0.24).rotation.z = -0.32;
   }
   for (const y of [1, 13, 30, 34]) part(cage, hot, 0, y, 0, 60, 4, 60, "ring");
+  for (let j = 0; j < 10; j++) {
+    const a = group(cage);
+    a.rotation.y = (j * Math.PI) / 5;
+    part(a, ink, 29.42, 33, 0, 1.32, 5.31, 2.4, "hex");
+    part(a, chrome, 29.46, 32, 0, 1.47, 0.932, 2.47, "hex");
+    part(a, hot, 20.09, 37.87, 0, 21, 0.62, 0.71).rotation.z = -0.43;
+    for (const s of [-1, 1]) part(a, gold, 29.23, 20, s * 0.51, 0.21, 29, 0.21);
+  }
+  part(cage, ink, 0, 41, 0, 20, 2.77, 20, "hex");
+  part(cage, hot, 0, 39.5, 0, 18, 1.32, 18, "hex");
   merge(cage);
+  const veils = Array.from({ length: 5 }, (_, j) => {
+    const band = part(
+      cage,
+      "#a0333a",
+      0,
+      1,
+      0,
+      60 - j * 0.38,
+      1.95,
+      60 - j * 0.38,
+      "hex",
+    );
+    band.material!.alpha = 0.087;
+    return band;
+  });
   const hazards = Array.from({ length: 12 }, (_, i) =>
     part(group(), hot, 0, 0, 0, 0.14, 0.62, 0.14, "hex"),
   );
@@ -160,6 +245,16 @@ export function city() {
         ep = s ? episodes[s.id] : undefined;
       const danger = (s && !s.cut ? ep?.zone : event?.zone) === zone;
       const inCity = p.room === -1;
+      const economy =
+        p.room === -1 &&
+        land.getScene().getEngine().getHardwareScalingLevel() >= 1.64;
+      horizon.setEnabled(
+        !economy ||
+          p.pitch > 0.36 ||
+          arrival !== undefined ||
+          p.upper ||
+          p.zoom > 10,
+      );
       if (room !== p.room) {
         hall?.p.dispose();
         room = p.room;
@@ -181,7 +276,9 @@ export function city() {
           }
           const n = loaded.get(i),
             show = !!n && (r < 53 || i === ep?.zone);
-          lod[i].setEnabled(!show);
+          lod[i].setEnabled(
+            !show && (!economy || r < 92 || arrival !== undefined),
+          );
           if (n) {
             n.p.setEnabled(show);
             if (show && !reduce)
@@ -190,11 +287,23 @@ export function city() {
                   t * (0.45 + k * 0.21) * (danger && zone === i ? 2 : 1);
           }
         }
-        for (const [i, { line, train, streams }] of tracks.entries()) {
+        for (const [
+          i,
+          { line, train, streams, atHeight, grade },
+        ] of tracks.entries()) {
           const close = distance(p, line.position) < 54;
           line.setEnabled(close);
           if (!close) continue;
-          train.position.set(7, 7.68, Math.sin(t * 0.32 + i) * 25);
+          const carriageZ = Math.sin(t * 0.32 + i) * 25;
+          train.position.set(
+            7,
+            7.68 + atHeight(carriageZ) + 0.12 * Math.sin(t * 4 + i),
+            carriageZ,
+          );
+          train.rotation.x =
+            Math.abs(carriageZ) < 8
+              ? -Math.atan(grade) * Math.sign(Math.cos(t * 0.32 + i))
+              : 0.024 * Math.sin(t * 3 + i);
           train.rotation.y = Math.cos(t * 0.32 + i) > 0 ? 0 : Math.PI;
           streams.forEach((m, k) => {
             const dir = k % 2 ? 1 : -1;
@@ -217,7 +326,7 @@ export function city() {
       gate.scaling.y = distance(gate.position, p) < 5 ? 0.12 : 8;
       alarm.setEnabled(inCity && danger);
       alarm.position.set(d.x, d.y + 0.16, d.z);
-      alarm.scaling.setAll(reduce ? 15 : 10 + ((t * 5) % 22));
+      alarm.scaling.setAll((reduce ? 15 : 10 + ((t * 5) % 22)) / 12);
       crystal.setEnabled(inCity);
       crystal.position.set(d.x + 9, d.y + 1.45, d.z + 12);
       crystal.rotation.z = 0.7;
@@ -261,7 +370,7 @@ export function city() {
           m.animate(
             t + i,
             dt,
-            go ? 4 : 0,
+            go ? Math.abs(Math.cos(t * 0.51 + i)) * 2.06 : 0,
             near && talk ? "talk" : !go && worker ? "heal" : "idle",
           );
         if (i > 0)
@@ -273,7 +382,7 @@ export function city() {
           });
       }
       workers.forEach(({ root, shell, blade }, i) => {
-        root.setEnabled(inCity || i < 2);
+        root.setEnabled((inCity && (!economy || i < 4)) || i < 2);
         const fly = i < 3 ? 1.25 : 5.2;
         root.position.set(
           (inCity ? d.x : 0) + Math.cos(t * 0.43 + i) * (inCity ? 10 : 5),
@@ -281,7 +390,7 @@ export function city() {
           (inCity ? d.z : 0) + Math.sin(t * 0.43 + i) * (inCity ? 8 : 4),
         );
         shell.material = mat(danger && i < 2 ? hot : light);
-        blade.rotation.y = t * 3;
+        workers[i].motion(t + i);
         root.rotation.y = t * 0.43 + i;
       });
       eventBot.root.setEnabled(!!event && inCity);
@@ -318,6 +427,10 @@ export function city() {
         area.z,
       );
       cage.rotation.y = ep.zone * 0.54;
+      veils.forEach((v, j) => {
+        v.position.y = (j * 7 + (reduce ? 0 : t * 5)) % 35;
+        v.rotation.y = 0.07 * Math.cos(t * 2 + j);
+      });
       for (const m of cage.getChildMeshes())
         if (
           m.material?.name === hot ||
@@ -344,6 +457,7 @@ export function city() {
           i === 4 && confrontation ? 0.2 : Math.atan2(u.x - p.x, u.z - p.z);
         b.blade.rotation.y =
           u.kind === "crawler" ? 0.32 * Math.sin(t * 12) : t * 2;
+        b.motion(t, s.steps >= 3 || confrontation);
         b.shell.material = mat(
           u.held
             ? gold

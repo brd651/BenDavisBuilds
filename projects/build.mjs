@@ -37,6 +37,7 @@ for (let app of process.argv.length === 3 ? [process.argv[2]] : apps) {
     format: "esm",
     splitting: true,
     bundle: true,
+    loader: { ".glb": "binary" },
     minify: true,
     metafile: true,
     target: "es2022",

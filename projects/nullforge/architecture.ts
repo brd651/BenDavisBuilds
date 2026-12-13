@@ -1,3 +1,4 @@
+import { contact } from "./atmosphere.ts";
 import {
   ink,
   light,
@@ -16,6 +17,14 @@ import {
 } from "./assets.ts";
 import { neighborhood, roomDetails } from "./details.ts";
 import { districts, facilities, towerSites } from "./scenario.ts";
+import { instantiate } from "./workshop.ts";
+import citadel from "./meshes/citadel.glb";
+import fins from "./meshes/fins.glb";
+import cell from "./meshes/cell.glb";
+import lock from "./meshes/lock.glb";
+import bank from "./meshes/bank.glb";
+import socket from "./meshes/socket.glb";
+import bay from "./meshes/bay.glb";
 export function structure(i: number) {
   const d = districts[i],
     c = d.tint,
@@ -41,102 +50,19 @@ export function structure(i: number) {
   for (const r of [5, 6, 16])
     part(p, r === 6 ? c : chrome, 0, 0.031, 0, r * 2, 0.6, r * 2, "ring");
   for (const [j, [x, z]] of towerSites.entries()) {
-    const t = group(p, x, 0, z),
-      h =
-        j === 4
-          ? [33, 21, 19, 22, 25, 27, 26, 18, 15][i]
-          : 10 + (((i + 1) * 7 + j * 11) % 14);
+    const h =
+      j === 4
+        ? [39, 25, 21, 24, 27, 32, 31, 20, 15][i]
+        : [17, 21, 22, 16][j] + ((i * 7 + j * 4) % 9);
+    const t = group(p, x, 0, z);
     const rot = group(null, x, h + 0.65, z);
     machinery.push(rot);
-    const metal = i === 8 ? "#59335e" : i === 2 ? "#875655" : steel;
-    lathe(
-      t,
-      metal,
-      0,
-      0,
-      0,
-      [
-        [0, 4.88],
-        [0.58, 4.88],
-        [0.93, 4.27],
-        [2, 4.27],
-        [2.4, 4.7],
-        [2.59, 4.7],
-        [3.24, 3.85],
-        [h - 2, 3.55],
-        [h - 1.45, 4.14],
-        [h - 0.61, 4.14],
-        [h, 3.12],
-        [h, 0],
-      ],
-      i === 5 ? 8 : i === 2 ? 6 : 16,
-    );
-    for (let k = 4; k < h - 2; k += 2.22) {
-      const r = 3.91 - (k / h) * 0.35;
-      part(
-        t,
-        ink,
-        0,
-        k,
-        0,
-        2 * r + 0.27,
-        0.96,
-        2 * r + 0.27,
-        i === 5 ? "box" : i === 2 ? "hex" : "tube",
-      );
-      part(
-        t,
-        j === 4 || k % 3 < 1 ? c : chrome,
-        0,
-        k - 0.27,
-        0,
-        2 * r + 0.29,
-        0.226,
-        2 * r + 0.29,
-        i === 5 ? "box" : i === 2 ? "hex" : "tube",
-      );
+    if (i === 0 && j === 4) {
+      sign(t, d.code, c, 0, 6.92, -5.14, 6.45);
+      continue;
     }
-    for (let k = 0; k < 8; k++) {
-      const a = group(t);
-      a.rotation.y = (Math.PI * k) / 4;
-      part(
-        a,
-        j % 2 ? chrome : steel,
-        0,
-        h / 2,
-        3.92,
-        0.39,
-        h - 0.48,
-        0.44,
-        "cap",
-      );
-      part(a, c, 0, 2.61, 4.62, 0.34, 2.9, 0.36);
-      if (i === 2 || i === 7 || i === 8)
-        part(
-          a,
-          i === 7 ? steel : gold,
-          0,
-          h * 0.38,
-          4.25,
-          0.54,
-          h * 0.75,
-          0.54,
-          "tube",
-        );
-      if (i === 5)
-        for (let b = 0; b < 4; b++)
-          part(
-            a,
-            b % 2 ? light : gold,
-            1.12,
-            4 + b * 1.63,
-            3.7,
-            0.68,
-            0.79,
-            0.16,
-          );
-    }
-    if (i === 0 || i === 6) {
+    if (j !== 4 && (i === 0 || j === 1 || j === 2)) continue;
+    if (i === 6) {
       lathe(t, chrome, 0, h, 0, [
         [0, 2.3],
         [0.8, 2.2],
@@ -158,19 +84,6 @@ export function structure(i: number) {
           10 + k * 1.69,
           "ring",
         ).rotation.x = i === 6 ? 1.5 : 0.18;
-      if (i === 0 && j === 4)
-        for (const s of [-1, 1])
-          part(
-            t,
-            chrome,
-            s * 4,
-            h * 0.7,
-            0,
-            2.3,
-            h * 0.86,
-            2.3,
-            "cone",
-          ).rotation.z = s * 0.137;
     } else if (i === 1) {
       part(t, c, 0, h + 1.8, 0, 6, 6, 6, "orb");
       for (let a = 0; a < 3; a++) {
@@ -237,6 +150,16 @@ export function structure(i: number) {
     for (const x of [-10, 10])
       part(p, chrome, x, 4.3, 6 + s * 2.4, 0.57, 8.67, 0.57, "hex");
   }
+  for (const s of [-1, 1]) {
+    for (let k = -4; k <= 4; k++) {
+      const x = k * 2.39;
+      part(p, ink, x, 8.42, 6 + s * 2.8, 2.25, 0.17, 0.27);
+      part(p, chrome, x, 9.49, 6 + s * 2.77, 0.073, 1.06, 0.09);
+      if (k % 2 === 0) part(p, steel, x, 8.29, 6, 0.37, 0.34, 5.82);
+    }
+    part(p, chrome, 0, 10.02, 6 + s * 2.77, 21.89, 0.098, 0.107);
+    part(p, steel, s * 9, 6.95, 3.59, 0.44, 3.87, 0.55).rotation.z = -s * 0.61;
+  }
   const ramp = part(p, steel, 12, 1.27, -2.5, 4, 0.42, 9.48);
   ramp.rotation.x = -0.32;
   part(p, steel, 12, 1.5, 3.5, 4, 3, 3);
@@ -284,6 +207,40 @@ export function structure(i: number) {
       sign(k, side === 1 ? "PARTS" : "CAFE", c, 0, 2.59, -1.93, 4);
     }
   merge(p);
+  contact(p, "city");
+  for (const [j, [x, z]] of towerSites.entries()) {
+    const high = j === 4;
+    const styles = [
+      [bank, cell, bank, bank, citadel],
+      [cell, cell, bank, cell, cell],
+      [fins, lock, fins, lock, fins],
+      [lock, lock, bank, lock, lock],
+      [bank, lock, cell, bank, cell],
+      [bank, bank, cell, bank, bank],
+      [citadel, bank, bank, citadel, citadel],
+      [lock, bank, fins, lock, fins],
+      [fins, lock, lock, fins, lock],
+    ];
+    const design = styles[i][j],
+      n = instantiate(design, p).root;
+    const h = high
+      ? [39, 25, 21, 24, 27, 32, 31, 20, 15][i]
+      : [17, 21, 22, 16][j] + ((i * 7 + j * 4) % 9);
+    const width = design === citadel && !high ? 0.78 : 1;
+    n.position.set(x, 0, z);
+    n.scaling.set(
+      width,
+      h / (design === citadel ? 39 : design === bank ? 16 : 15.5),
+      width,
+    );
+    if (!high)
+      n.rotation.y = i === 2 || i === 7 ? j * 1.57 : (j % 2 ? 1 : -1) * 0.24;
+    if (i === 8) n.rotation.z = 0.045 * (j - 2);
+  }
+  for (const f of facilities.filter((f) => f.zone === i)) {
+    const door = instantiate(socket, p).root;
+    door.position.set(f.x - d.x, 0, f.z - d.z + 0.15);
+  }
   for (const r of machinery) r.parent = p;
   p.position.set(d.x, d.y, d.z);
   return { p, machinery };
@@ -309,8 +266,8 @@ export function chamber(index: number) {
       part(p, steel, s * 8.44, 10.7, z, 12, 0.57, 0.71);
     }
     for (let k = 0; k < 3; k++) {
-      consoleUnit(p, s * (4 + k * 3.2), -11, c);
-      part(p, ink, s * (4 + k * 3.2), 0.58, -12.1, 0.91, 1.2, 0.95, "cap");
+      consoleUnit(p, s * (6.5 + k * 2.3), -12.7, c);
+      part(p, ink, s * (6.5 + k * 2.3), 0.58, -13.8, 0.91, 1.2, 0.95, "cap");
     }
     for (let k = 0; k < 4; k++)
       part(p, k % 2 ? ink : c, s * 9, 1 + k * 0.73, -7, 3, 0.59, 2, "hex");
@@ -323,6 +280,26 @@ export function chamber(index: number) {
   part(p, c, 0, 4.88, 5.92, 22, 0.15, 0.18);
   part(p, steel, -10, 0.92, 12, 4, 1.84, 0.44);
   sign(p, f.name, c, 0, 5.92, -1.47, 5.1);
+  for (let j = -3; j <= 3; j++) {
+    part(p, ink, 0, 10.54, j * 4.27, 27, 0.83, 0.82);
+    part(p, j % 2 ? c : chrome, 0, 10.02, j * 4.27, 6.12, 0.181, 0.48);
+  }
+  for (const s of [-1, 1]) {
+    part(p, ink, 3.07 * s, 3.6, -1.31, 0.762, 7.2, 1.08, "hex");
+    for (const y of [1.14, 5.94])
+      part(p, chrome, 3.07 * s, y, -1.31, 0.911, 0.31, 1.21, "hex");
+    for (let j = 0; j < 7; j++)
+      part(
+        p,
+        j === index % 7 ? light : c,
+        s * 3.07,
+        2.71 + j * 0.27,
+        -1.859,
+        0.323,
+        0.123,
+        0.181,
+      );
+  }
   sign(p, f.consoleName, c, 0, 8.14, 14.98, 11);
   sign(p, "EXIT", light, 0, 3.48, -14.77, 4).rotation.y = Math.PI;
   sign(p, "LIFT", gold, -9, 3, 9, 3.3);
@@ -346,6 +323,38 @@ export function chamber(index: number) {
     16,
   );
   merge(p);
+  contact(p, "room");
+  for (const side of [-1, 1])
+    for (const z of [-9, -3, 3, 9]) {
+      const unit = instantiate(bay, p).root;
+      unit.position.set(side * 13.24, 0, z);
+      unit.rotation.y = (side * Math.PI) / 2;
+    }
+  for (const side of [-1, 1]) {
+    const machinery = instantiate(
+      [
+        citadel,
+        cell,
+        fins,
+        lock,
+        cell,
+        bank,
+        citadel,
+        fins,
+        lock,
+        cell,
+        lock,
+        citadel,
+      ][index],
+      p,
+    ).root;
+    machinery.position.set(side * 10.04, 0, 4.49);
+    machinery.scaling.set(0.36, [0, 6, 11].includes(index) ? 0.27 : 0.62, 0.39);
+    for (const z of [-9, -3, 3, 9]) {
+      const bar = part(p, steel, side * 9.3, 9.45, z, 8.51, 0.57, 0.73);
+      bar.rotation.z = -side * 0.43;
+    }
+  }
   const core = group(p, 0, 2.75, 9);
   if ([1, 9, 11, 6, 4].includes(index)) {
     part(core, c, 0, 0, 0, 1.85, 1.85, 1.85, "orb");
@@ -378,6 +387,15 @@ export function chamber(index: number) {
   const doors = [-1, 1].map((s) =>
     part(p, steel, s * 1.07, 2.3, 0, 2.1, 4.6, 0.48),
   );
+  for (const [k, door] of doors.entries()) {
+    const s = k ? 1 : -1;
+    // Children inherit leaf scaling.
+    part(door, ink, -s * 0.33, 0.02, -0.55, 0.086, 0.944, 0.16);
+    part(door, chrome, s * 0.21, 0.041, -0.54, 0.053, 0.749, 0.193);
+    part(door, c, -s * 0.238, 0.145, -0.55, 0.071, 0.214, 0.178);
+    for (let j = 0; j < 4; j++)
+      part(door, ink, 0, -0.31 + j * 0.036, -0.55, 0.42, 0.017, 0.13);
+  }
   const monitor = sign(p, "ONLINE", c, 0, 3.96, 8, 3);
   return { p, core, doors, monitor };
 }

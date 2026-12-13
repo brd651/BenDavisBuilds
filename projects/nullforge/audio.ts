@@ -8,6 +8,7 @@ export function unlock() {
 const tunes = {
   boot: [220, 330, 440, 660],
   alert: [660, 220, 660, 220],
+  enclosure: [196, 147, 110, 98, 82, 73, 65, 55, 49, 42],
   scan: [440, 880, 1320],
   field: [120, 180, 240],
   hold: [630, 430, 230],
@@ -26,7 +27,14 @@ export function play(sound: keyof typeof tunes | number, volume: number) {
     const osc = ctx.createOscillator(),
       gain = ctx.createGain(),
       start = ctx.currentTime + i * 0.105,
-      duration = ambient ? 2 : sound === "step" ? 0.06 : 0.26;
+      duration =
+        sound === "enclosure"
+          ? 1.41
+          : ambient
+            ? 2
+            : sound === "step"
+              ? 0.06
+              : 0.26;
     osc.type = ambient ? "sine" : "triangle";
     osc.frequency.value = hz;
     osc.connect(gain);

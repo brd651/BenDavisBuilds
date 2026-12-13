@@ -1,0 +1,20 @@
+{
+  "name": "builds-projects",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "node --test nullforge/*.test.ts",
+    "build": "node build.mjs",
+    "directory": "node build.mjs directory",
+    "nullforge": "node build.mjs nullforge"
+  },
+  "dependencies": {
+    "@babylonjs/core": "9.39.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

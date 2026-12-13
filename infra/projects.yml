@@ -1,0 +1,49 @@
+---
+- name: Add the static Projects hostname to the existing Caddyfile
+  hosts: website
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Ensure private backup directory exists
+      ansible.builtin.file:
+        path: "{{ local_docs_dir }}/backups"
+        state: directory
+        mode: "0700"
+      delegate_to: localhost
+      become: false
+    - name: Require both reviewed releases
+      ansible.builtin.command: "test -r /srv/bendavisbuilds/projects/{{ item }}/index.html"
+      changed_when: false
+      loop: [directory, public/nullforge]
+    - name: Inspect current configuration
+      ansible.builtin.stat:
+        path: /etc/caddy/Caddyfile
+      register: config
+    - name: Back up privately on controller
+      ansible.builtin.fetch:
+        src: /etc/caddy/Caddyfile
+        dest: "{{ local_docs_dir }}/backups/Caddyfile-{{ config.stat.checksum }}"
+        flat: true
+    - name: Precreate bounded access log for Caddy validation
+      ansible.builtin.copy:
+        content: ''
+        force: false
+        dest: /var/log/caddy/projects.log
+        owner: caddy
+        group: caddy
+        mode: '0640'
+    - name: Append only the validated projects site
+      ansible.builtin.blockinfile:
+        path: /etc/caddy/Caddyfile
+        marker: "# {mark} Managed projects host"
+        block: "{{ lookup('file', 'templates/projects.caddy') }}"
+        validate: '/usr/bin/caddy validate --adapter caddyfile --config %s'
+        owner: root
+        group: caddy
+        mode: '0640'
+      notify: Reload validated configuration
+  handlers:
+    - name: Reload validated configuration
+      ansible.builtin.systemd_service:
+        name: caddy
+        state: reloaded

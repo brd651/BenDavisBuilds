@@ -1,0 +1,45 @@
+projects.bendavisbuilds.com {
+    encode zstd gzip
+    log {
+        output file /var/log/caddy/projects.log {
+            roll_size 5MiB
+            roll_keep 3
+            roll_keep_for 168h
+        }
+        format filter {
+            wrap json
+            fields {
+                request>remote_ip delete
+                request>remote_port delete
+                request>client_ip delete
+                request>headers delete
+                request>uri delete
+            }
+        }
+    }
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        X-Frame-Options DENY
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; worker-src 'none'"
+        ?Cache-Control "no-cache"
+    }
+    @hashed path_regexp hashed ^/([a-z][a-z0-9-]*/)?assets/([a-f0-9]{16}|[a-zA-Z0-9_.-]+-[A-Z0-9]{8})\.[a-z0-9]+$
+    header @hashed Cache-Control "public, max-age=31536000, immutable"
+    @glb path *.glb
+    header @glb Content-Type model/gltf-binary
+    @gltf path *.gltf
+    header @gltf Content-Type model/gltf+json
+    @ktx path *.ktx2
+    header @ktx Content-Type image/ktx2
+    @landing path / /index.html /assets/*
+    handle @landing {
+        root * /srv/bendavisbuilds/projects/directory
+        file_server
+    }
+    handle {
+        root * /srv/bendavisbuilds/projects/public
+        file_server
+    }
+}

@@ -95,3 +95,8 @@ www.{{ site_domain }} {
     import static_site
 }
 {% endif %}
+{% if projects_enabled | default(false) %}
+# BEGIN Managed projects host
+{% include 'projects.caddy' %}
+# END Managed projects host
+{% endif %}

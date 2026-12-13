@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Nullforge: Inside the System</title>
+    <link rel="stylesheet" href="@css" />
+  </head>
+  <body>
+    <canvas id="world" aria-label="Nullforge 3D city"></canvas>
+    <div id="hud" hidden>
+      <aside>
+        <strong id="area"></strong>
+        <div id="stats"></div>
+        <meter max="100" value="100" aria-label="Integrity"></meter>
+      </aside>
+      <div id="goal"></div>
+      <canvas
+        id="radar"
+        width="168"
+        height="168"
+        aria-label="North-up minimap"
+      ></canvas>
+      <div id="toast" role="status"></div>
+      <div id="prompt"></div>
+      <div id="bar"></div>
+    </div>
+    <main>
+      <section>
+        <small id="tag">Ben Davis Builds</small>
+        <h1>Nullforge</h1>
+        <div id="items">
+          Loading the city...<br /><a href="/">Return to Projects</a>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="@js"></script>
+  </body>
+</html>

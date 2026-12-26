@@ -4,7 +4,7 @@ export const commandRegistry: {name:string;group:CommandGroup;description:string
   {name:'about',group:'primary',description:builderCopy.commands.about,usage:'about'},
   {name:'projects',group:'primary',description:builderCopy.commands.projects,usage:'projects'},
   {name:'writing',group:'primary',description:builderCopy.commands.writing,usage:'writing'},
-  {name:'labs',group:'primary',description:builderCopy.commands.labs,usage:'labs [open | projects | open <slug>]'},
+  {name:'lab',group:'primary',description:builderCopy.commands.labs,usage:'lab [open | projects | open <slug>]'},
   {name:'contact',group:'primary',description:builderCopy.commands.contact,usage:'contact'},
   {name:'page',group:'primary',description:builderCopy.commands.page,usage:'page'},
   {name:'home',group:'primary',description:builderCopy.commands.home,usage:'home'},

@@ -3,7 +3,7 @@ export type LabFeed = { version: 1; updatedAt: string; projects: LabRecord[] };
 export function safeText(value: string): string { return value.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '').slice(0, 4000); }
 export function publicUrl(value: string, base: string): string {
   const url = new URL(value, base), origin = new URL(base);
-  if (url.protocol !== 'https:' || url.origin !== origin.origin || url.username || url.password) throw new Error('Unapproved Labs link');
+  if (url.protocol !== 'https:' || url.origin !== origin.origin || url.username || url.password) throw new Error('Unapproved Lab link');
   return url.href;
 }
 export function validateFeed(value: unknown, base: string): LabFeed {
@@ -26,7 +26,7 @@ export function createLabsProvider(config: {baseUrl: string; feedUrl: string}) {
   let active: AbortController | undefined;
   return {
     async load(signal?: AbortSignal): Promise<{data:LabFeed; cached:boolean}> {
-      if (!config.feedUrl) throw new Error('Labs published data feed is not configured.');
+      if (!config.feedUrl) throw new Error('Lab data feed is not configured.');
       if (cache && Date.now() < cache.expires) return {data:cache.data,cached:true};
       const endpoint = new URL(config.feedUrl);
       if(endpoint.protocol !== 'https:' || endpoint.username || endpoint.password) throw new Error('Invalid feed URL');

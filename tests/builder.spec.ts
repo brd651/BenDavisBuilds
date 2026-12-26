@@ -2,17 +2,35 @@ import {test,expect,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 const command=(page:Page)=>page.locator('.workspace-window:not([hidden]) .terminal-pane.active .command-input');
 async function run(page:Page,value:string){const input=command(page);await input.fill(value);await input.press('Enter');}
+test('Lab links use the singular public host in the terminal and plain view',async({page})=>{
+ const url='https://lab.bendavisbuilds.com/';
+ await page.goto('/builder/');
+ const shortcut=page.getByRole('link',{name:'Lab ↗',exact:true});
+ await expect(shortcut).toBeVisible();
+ await expect(shortcut).toHaveAttribute('href',url);
+ await expect(shortcut).toHaveAttribute('target','_blank');
+ await run(page,'?');
+ await page.getByRole('button',{name:'lab',exact:true}).click();
+ await run(page,'labs open');
+ const links=page.locator('.pane-output').getByRole('link',{name:'Open Lab ↗',exact:true});
+ await expect(links).toHaveCount(2);
+ for(const link of await links.all())await expect(link).toHaveAttribute('href',url);
+ await page.getByRole('link',{name:'View as page'}).click();
+ const plain=page.getByRole('link',{name:'Open Lab ↗',exact:true});
+ await expect(plain).toHaveCount(2);
+ for(const link of await plain.all())await expect(link).toHaveAttribute('href',url);
+});
 test('immersive profile, concise menu, local commands and cancellation',async({page})=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/builder/');
  await expect(page.locator('.site-header')).toHaveCount(0);await expect(page.getByRole('button',{name:'Run',exact:true})).toHaveCount(0);
  await expect(page.locator('.avatar-ascii')).toBeVisible();expect(await page.locator('.avatar-ascii').innerText()).toContain('#');
- await run(page,'?');await expect(page.locator('.help-list button')).toHaveText(['about','projects','writing','labs','contact','page','home']);
+ await run(page,'?');await expect(page.locator('.help-list button')).toHaveText(['about','projects','writing','lab','contact','page','home']);
  await run(page,'cd projects');await run(page,'pwd');await expect(page.locator('.pane-output')).toContainText('~/projects');
  await run(page,'ls');await expect(page.locator('.pane-output')).toContainText('sample.md');await run(page,'cat sample.md');await expect(page.locator('.pane-output')).toContainText('demonstration content');
  await run(page,'cd ..');await run(page,'cat about.txt');await expect(page.locator('.pane-output')).toContainText('My background is in networking');
  await run(page,'ping example.invalid');await expect(page.locator('.pane-output')).toContainText('No packets sent');
  await run(page,'matrix');await command(page).press('Control+c');await expect(page.locator('.pane-output')).toContainText('^C');await expect(command(page)).toBeFocused();
- await run(page,'labs');await expect(page.locator('.pane-output')).toContainText('No published Labs data feed');
+ await run(page,'labs');await expect(page.locator('.pane-output')).toContainText('No published Lab data feed');
  await command(page).press('ArrowUp');await expect(command(page)).toHaveValue('labs');await command(page).fill('cow');await command(page).press('Tab');await expect(command(page)).toHaveValue('cowsay ');
  await command(page).fill('copy this command');await command(page).selectText();await command(page).press('Control+c');await expect(command(page)).toHaveValue('copy this command');
  await run(page,'nonsense');await expect(page.locator('.pane-output')).toContainText('command not found. Type ?');expect(errors).toEqual([]);
@@ -69,5 +87,5 @@ test('ordinary view, compatibility query, reduced motion and no-JS fallback',asy
  await page.goto('/builder/page/');await expect(page.locator('.site-header')).toBeVisible();await expect(page.locator('.command-input')).toHaveCount(0);
  await page.goto('/builder/?view=page');await expect(page).toHaveURL('/builder/page/');
  await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/builder/');await run(page,'matrix');await expect(page.locator('.pane-output')).toContainText('BUILD / LEARN / REPEAT');
- const context=await browser.newContext({javaScriptEnabled:false});const staticPage=await context.newPage();await staticPage.goto('/builder/');await expect(staticPage.getByRole('link',{name:'View as page'})).toBeVisible();await staticPage.getByRole('link',{name:'View as page'}).click();await expect(staticPage.locator('.site-header')).toBeVisible();await context.close();
+ const context=await browser.newContext({javaScriptEnabled:false});const staticPage=await context.newPage();await staticPage.goto('/builder/');await expect(staticPage.getByRole('link',{name:'Open Lab',exact:true})).toHaveAttribute('href','https://lab.bendavisbuilds.com/');await expect(staticPage.getByRole('link',{name:'View as page'})).toBeVisible();await staticPage.getByRole('link',{name:'View as page'}).click();await expect(staticPage.locator('.site-header')).toBeVisible();await context.close();
 });

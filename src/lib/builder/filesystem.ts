@@ -8,7 +8,7 @@ export function normalizePath(path:string,cwd='/'):string {
   return '/'+result.join('/');
 }
 export function createFileSystem(entries:PublishedRecord[],labsUrl:string){
-  const files=new Map<string,string>([['/about.txt',profileText],['/labs/readme.txt',`Labs\n${builderCopy.labs}\n\n${labsUrl}\nUse labs for the available published-data commands.`]]);
+  const files=new Map<string,string>([['/about.txt',profileText],['/labs/readme.txt',`Lab\n${builderCopy.labs}\n\n${labsUrl}\nUse lab for the available published-data commands.`]]);
   const directories=new Set(['/','/projects','/writing','/labs']);
   for(const entry of entries){const path='/'+entry.slug+'.md';files.set(path,`${entry.title}${entry.sample?' [demonstration content]':''}\n${entry.url}\n\n${entry.text}`);const segments=path.split('/');segments.pop();while(segments.length>1){directories.add(segments.join('/'));segments.pop();}}
   function children(path:string){const prefix=path==='/'?'/':path+'/';return [...directories,...files.keys()].filter(p=>p!==path&&p.startsWith(prefix)&&!p.slice(prefix.length).includes('/')).map(p=>p.slice(prefix.length)+(directories.has(p)?'/':'')).sort();}

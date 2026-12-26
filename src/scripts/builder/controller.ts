@@ -175,25 +175,27 @@ function initialize(){
     const echo=document.createElement('pre');echo.className='command-echo';echo.textContent=`visitor@bendavis:${term.cwd==='/'?'~':'~'+term.cwd}$ ${raw}`;append(term,echo);void run(term,raw);
   }
   async function labs(term:Term,args:string[]){
-    print(term,builderCopy.labs);link(term,'Open Labs ↗',config.labs.baseUrl);
+    print(term,builderCopy.labs);link(term,'Open Lab ↗',config.labs.baseUrl);
     if(args[0]==='open'&&!args[1])return;
-    if(!config.labs.feedUrl){print(term,'No published Labs data feed is configured.');return;}
+    if(!config.labs.feedUrl){print(term,'No published Lab data feed is configured.');return;}
     const abort=new AbortController();const cancel=()=>abort.abort();term.stop=cancel;
-    try{const {data,cached}=await provider.load(abort.signal);if(abort.signal.aborted||!panes.has(term.id))return;print(term,`Published projects · updated ${data.updatedAt}${cached?' · cached (up to 60 seconds)':''}`);if(args[0]==='open'&&args[1]){const p=data.projects.find(p=>p.slug===args[1]);if(p){print(term,`${p.title}\n${p.summary}`);link(term,'Open in Labs ↗',p.url);}else print(term,'labs: no published item with that slug');}else if(!args[0]||args[0]==='projects'){for(const p of data.projects){print(term,`${p.slug}  ${p.title}\n${p.summary}`);link(term,'Open in Labs ↗',p.url);}if(!data.projects.length)print(term,'No project records published.');}else print(term,'labs: use labs projects or labs open <slug>');}catch{if(!abort.signal.aborted)print(term,'Labs data is unavailable right now. The Labs link remains available.');}finally{if(term.stop===cancel)term.stop=undefined;}
+    try{const {data,cached}=await provider.load(abort.signal);if(abort.signal.aborted||!panes.has(term.id))return;print(term,`Published projects · updated ${data.updatedAt}${cached?' · cached (up to 60 seconds)':''}`);if(args[0]==='open'&&args[1]){const p=data.projects.find(p=>p.slug===args[1]);if(p){print(term,`${p.title}\n${p.summary}`);link(term,'Open in Lab ↗',p.url);}else print(term,'lab: no published item with that slug');}else if(!args[0]||args[0]==='projects'){for(const p of data.projects){print(term,`${p.slug}  ${p.title}\n${p.summary}`);link(term,'Open in Lab ↗',p.url);}if(!data.projects.length)print(term,'No project records published.');}else print(term,'lab: use lab projects or lab open <slug>');}catch{if(!abort.signal.aborted)print(term,'Lab data is unavailable right now. The Lab link remains available.');}finally{if(term.stop===cancel)term.stop=undefined;}
+  }
+  function commandName(name:string){
+    return name==='?'?'help':name==='labs'?'lab':name;
   }
   async function run(term:Term,raw:string){
     term.boot?.skip();term.stop?.();term.stop=undefined;
-    let tokens:string[];try{tokens=parseCommand(raw);}catch{print(term,'syntax error: unclosed quote');return;}const name=tokens[0]?.toLowerCase()??'',args=tokens.slice(1),arg=args.join(' ');
-    const canonical=name==='?'?'help':name==='lab'?'labs':name;
-    if(!permittedCommands.has(canonical)){print(term,`${name}: command not found. Type ?`);return;}
+    let tokens:string[];try{tokens=parseCommand(raw);}catch{print(term,'syntax error: unclosed quote');return;}const name=commandName(tokens[0]?.toLowerCase()??''),args=tokens.slice(1),arg=args.join(' ');
+    if(!permittedCommands.has(name)){print(term,`${name}: command not found. Type ?`);return;}
     try {
     if(localCommands.handles(name)){
       const result=localCommands.execute(name,args,{cwd:term.cwd,history:term.history,filesystem:fs,elapsedMs:performance.now()-startedAt});
       if(result.cwd!==undefined){term.cwd=result.cwd;prompt(term);}if(result.text!==undefined)print(term,result.text);announce(`${name} finished`);return;
     }
     switch(name){
-      case '?':case 'help':case 'commands':if(arg&&arg!=='--all'){const item=commandRegistry.find(c=>c.name===arg);print(term,item?`${item.usage}\n${item.description}`:`help: unknown command: ${arg}`);}else mainHelp(term,arg==='--all');break;
-      case 'man':{const item=commandRegistry.find(c=>c.name===arg);print(term,item?`${item.usage}\n\n${item.description}${item.group==='pane/window'?'\nCtrl+B then %, ", arrows, c, n/p, z. Pane controls are also in the status line.':''}`:'usage: man <command>');break;}
+      case 'help':case 'commands':if(arg&&arg!=='--all'){const item=commandRegistry.find(c=>c.name===commandName(arg));print(term,item?`${item.usage}\n${item.description}`:`help: unknown command: ${arg}`);}else mainHelp(term,arg==='--all');break;
+      case 'man':{const item=commandRegistry.find(c=>c.name===commandName(arg));print(term,item?`${item.usage}\n\n${item.description}${item.group==='pane/window'?'\nCtrl+B then %, ", arrows, c, n/p, z. Pane controls are also in the status line.':''}`:'usage: man <command>');break;}
       case 'about':print(term,builderCopy.about);break;
       case 'neofetch':profile(term);break;
       case 'projects':print(term,builderCopy.projects);await openBrowser(term,'/projects/');break;
@@ -201,7 +203,7 @@ function initialize(){
       case 'contact':print(term,builderCopy.contact);await openBrowser(term,'/contact/');break;
       case 'browser':await openBrowser(term,arg);break;
       case 'open':{if(['projects','writing','contact'].includes(arg)){await openBrowser(term,`/${arg}/`);break;}const matches=config.entries.filter(e=>e.slug===arg||e.slug.split('/').slice(1).join('/')===arg);const chosen=config.entries.find(e=>e.slug===arg)??matches.find(e=>e.kind==='Projects')??(matches.length===1?matches[0]:undefined);if(chosen)await openBrowser(term,chosen.url);else print(term,'open: use a known collection/slug (ls ~/projects/ or ls ~/writing/)');break;}
-      case 'labs':case 'lab':await labs(term,args);break;
+      case 'lab':await labs(term,args);break;
       case 'page':{const pane=paneIds(currentWindow().layout).map(id=>panes.get(id)).find((p):p is Browser=>p?.kind==='browser');location.assign(pane?.browser.url??'/builder/page/');break;}
       case 'home':location.assign('/');break;
       case 'clear':term.output.replaceChildren();break;

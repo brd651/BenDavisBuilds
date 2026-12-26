@@ -52,7 +52,7 @@ test('reduced motion keeps boot messages without the arrival animation',async({p
 test('boot replay and reset affect only their own pane; primary help stays concise',async({page})=>{
  await page.goto('/builder/');await page.getByRole('button',{name:'Skip boot'}).click();await run(page,'echo original');await run(page,'split h');await run(page,'echo other pane');await run(page,'focus 1');await run(page,'boot');await input(page).press('Escape');await expect(page.locator('.terminal-pane')).toHaveCount(2);await expect(page.locator('.terminal-pane').nth(1)).toContainText('other pane');
  await run(page,'reset');await input(page).press('Escape');await expect(page.locator('.terminal-pane')).toHaveCount(2);await expect(page.locator('.terminal-pane').nth(0)).not.toContainText('original');await expect(page.locator('.terminal-pane').nth(1)).toContainText('other pane');
- await run(page,'?');await expect(page.locator('.help-list button')).toHaveText(['about','projects','writing','labs','contact','page','home']);await run(page,'uptime');await expect(page.locator('.terminal-pane.active')).toContainText('Browser workspace session:');
+ await run(page,'?');await expect(page.locator('.help-list button')).toHaveText(['about','projects','writing','lab','contact','page','home']);await run(page,'uptime');await expect(page.locator('.terminal-pane.active')).toContainText('Browser workspace session:');
 });
 test('bounded lookup failure does not block boot and explicit visitor can retry',async({page})=>{
  await page.unroute('**/api/visitor-context.json');let calls=0;
@@ -60,7 +60,7 @@ test('bounded lookup failure does not block boot and explicit visitor can retry'
  await page.goto('/builder/');await expect(page.locator('.boot-output')).toContainText('IP: unavailable');await ready(page);await expect(page.locator('.boot-output')).toHaveCount(0);await run(page,'visitor');await expect(page.locator('.pane-output')).toContainText('Fixture City, Fixture country');expect(calls).toBe(2);
 });
 test('navigation cancels the current boot and Back starts a fresh sequence',async({page})=>{
- await page.goto('/builder/');await page.getByRole('link',{name:'View as page'}).click();await expect(page).toHaveURL('/builder/page/');await page.goBack();await expect(input(page)).toBeVisible();await expect(page.locator('.boot-output')).toContainText('Starting Builder environment');await run(page,'projects');await expect(page.locator('.browser-document').getByRole('heading',{name:'Projects',exact:true})).toBeVisible();await expect(page.getByRole('link',{name:'Labs ↗'})).toBeVisible();
+ await page.goto('/builder/');await page.getByRole('link',{name:'View as page'}).click();await expect(page).toHaveURL('/builder/page/');await page.goBack();await expect(input(page)).toBeVisible();await expect(page.locator('.boot-output')).toContainText('Starting Builder environment');await run(page,'projects');await expect(page.locator('.browser-document').getByRole('heading',{name:'Projects',exact:true})).toBeVisible();await expect(page.getByRole('link',{name:'Lab ↗',exact:true})).toBeVisible();
 });
 
 test('typing beneath the Matrix reveal skips pending boot and keeps the draft',async({page})=>{

@@ -95,6 +95,9 @@ test('static footer works without JavaScript and at 200% text in 320px', async (
   expect(await footer.getByRole('link', { name: 'Ben Davis on LinkedIn (opens in a new tab)' }).evaluate(el => getComputedStyle(el).outlineStyle)).not.toBe('none');
   await footer.getByRole('link', { name: 'Technology & tools' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('What I use');
+  await expect(page.locator('main .filters')).toBeHidden();
+  await expect(page.locator('main dl')).toHaveCount(10);
+  await expect(page.getByText('Qwen4-35B-A3B', { exact: true })).toBeVisible();
   await page.locator('html').evaluate(el => { el.style.fontSize = '200%'; });
   expect(await page.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await context.close();
@@ -111,10 +114,35 @@ for (const [theme, width] of [['dark', 390], ['light', 1440]] as const) {
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/uses\/$/);
     await expect(reference).toHaveAttribute('aria-current', 'page');
-    await expect(page.locator('main section h2')).toHaveText([/Open source/, /Programs & services/, /Lab hardware/]);
-    await expect(page.locator('main dl')).toHaveCount(3);
+    await expect(page.locator('main .filters option').filter({ hasNotText: 'All categories' })).toHaveText(
+      ['Programming languages', 'Open source web tools', 'Tooling & testing', 'AI models',
+      'AI harnesses & agents', 'Inference & retrieval', 'Programs & services', 'Networking tools',
+      'Simulation & security', 'Hardware']);
+    await expect(page.locator('main dl')).toHaveCount(10);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const result = await new AxeBuilder({ page }).withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();
     expect(result.violations).toEqual([]);
   });
 }
+
+test('the catalog filters by project and category, handles no results and resets', async ({ page }) => {
+  await page.goto('/uses/');
+  const search = page.getByRole('searchbox', { name: 'Find a tool or project' });
+  const category = page.getByRole('combobox', { name: 'Category' });
+  const reference = page.locator('main article');
+  const all = await reference.locator('dt').count();
+  expect(all).toBeGreaterThan(70);
+  await search.fill('  aSK lAB  ');
+  await expect(reference.locator('dt:visible')).toContainText(['Qwen4-35B-A3B', 'Ask Lab evaluation harness', 'GMKtec NucBox EVO-X2']);
+  await category.selectOption({ label: 'AI harnesses & agents' });
+  await expect(reference.locator('dt:visible')).toHaveText(['Ask Lab evaluation harness']);
+  await expect(reference.locator('output')).toHaveText('1 entry');
+  await search.fill('no-such-result');
+  await expect(reference.locator('section:visible')).toHaveCount(0);
+  await expect(reference.locator('output')).toContainText('No matches');
+  await reference.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(search).toBeFocused();
+  await expect(reference.locator('dt:visible')).toHaveCount(all);
+  await category.selectOption({ label: 'Networking tools' });
+  await expect(reference.locator('dt:visible')).toContainText(['VyOS and NetBox', 'Containerlab and FRRouting (FRR)']);
+});

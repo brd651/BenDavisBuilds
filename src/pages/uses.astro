@@ -33,11 +33,19 @@ const articles = [
       <button type="button">Reset</button>
       <output aria-live="polite"></output>
     </div>
+    <p class="link-note">Links in this list open in a new tab.</p>
     {technology.map(({ title, entries }, index) => (
       <section data-category={title}>
         <h2><span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>{title}</h2>
-        <dl>{entries.map(([tool, use]) => (
-          <div><dt>{tool}</dt><dd>{use}</dd></div>
+        <dl>{entries.map(({ parts, use }) => (
+          <div>
+            <dt>{parts.map(({ separator, name, href }) => (
+              <>{separator}{href ? (
+                <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${name} (opens in a new tab)`}>{name}</a>
+              ) : name}</>
+            ))}</dt>
+            <dd>{use}</dd>
+          </div>
         ))}</dl>
       </section>
     ))}
@@ -46,7 +54,7 @@ const articles = [
       <div>
         <p>One Ask Lab setup passed three short tests, then failed a longer question that needed two citations. We rolled it back. Here’s how I tested it and what I tried next.</p>
         <ul>{articles.map(([title, slug]) => (
-          <li><a class="text-link" href={`/writing/${slug}/`}>{title} <span aria-hidden="true">→</span></a></li>
+          <li><a class="text-link" href={`/writing/${slug}/`} target="_blank" rel="noopener noreferrer" aria-label={`${title} (opens in a new tab)`}>{title} <span aria-hidden="true">↗</span></a></li>
         ))}</ul>
       </div>
     </div>
@@ -102,7 +110,8 @@ const articles = [
   .eyebrow::before { content: ''; width: 3px; height: 1rem; background: var(--bs-scarlet); }
   h1 { margin: 0; line-height: 1; font-size: clamp(3rem, 7vw, 6rem); letter-spacing: -.065em; }
   .lead { margin: 0; max-width: 46ch; }
-  .filters { display: grid; grid-template-columns: 1fr minmax(0, .7fr) auto; gap: .75rem 1.5rem; align-items: end; padding-bottom: 1.25rem; }
+  .filters { display: grid; grid-template-columns: 1fr minmax(0, .7fr) auto; gap: .75rem 1.5rem; align-items: end; padding-bottom: .4rem; }
+  .link-note { color: var(--bs-muted); font-size: .9375rem; margin: 0 0 1.25rem; }
   label, output { font-size: .9375rem; }
   label { display: grid; gap: .4rem; min-width: 0; font-weight: 600; }
   input, select { width: 100%; min-width: 0; border: 1px solid var(--bs-border); border-radius: .3rem; background: var(--bs-surface); color: inherit; }
@@ -117,6 +126,8 @@ const articles = [
   dl div { display: grid; grid-template-columns: 30% 1fr; gap: 1.5rem; }
   dl div:not([hidden]) ~ div { margin-top: 1.6rem; }
   dt { font-weight: 650; }
+  dt a { color: inherit; text-decoration: underline var(--bs-accentText); text-underline-offset: .2em; }
+  dt a:is(:hover, :focus-visible) { color: var(--bs-accentText); text-decoration-thickness: 2px; }
   dd, .field-notes p { color: var(--bs-muted); line-height: 1.65; max-width: 62ch; }
   .field-notes ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
   .field-notes a { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; color: var(--bs-accentText); }

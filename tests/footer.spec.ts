@@ -146,3 +146,34 @@ test('the catalog filters by project and category, handles no results and resets
   await category.selectOption({ label: 'Networking tools' });
   await expect(reference.locator('dt:visible')).toContainText(['VyOS and NetBox', 'Containerlab and FRRouting (FRR)']);
 });
+
+test('each public tool has its own protected new-tab link and private tools stay plain', async ({ page }) => {
+  await page.goto('/uses/');
+  const reference = page.locator('main article');
+  await expect(reference.locator('dt')).toHaveCount(92);
+  const links = reference.locator('dt a');
+  await expect(links).toHaveCount(202);
+  const invalid = await reference.locator('a').evaluateAll(anchors => anchors
+    .filter(a => !(a instanceof HTMLAnchorElement) || a.target !== '_blank' || !a.relList.contains('noopener') || !a.relList.contains('noreferrer')
+      || !a.getAttribute('aria-label')?.includes('opens in a new tab'))
+    .map(a => a.textContent));
+  expect(invalid).toEqual([]);
+  expect(await links.evaluateAll(nodes => nodes.every(a => a instanceof HTMLAnchorElement && a.protocol === 'https:'))).toBe(true);
+  await expect(reference.locator('dt').filter({ hasText: 'C, C++ and C#' }).locator('a')).toHaveText(['C', 'C++', 'C#']);
+  await expect(reference.locator('dt').filter({ hasText: 'AI Security Dojo and Arena' }).locator('a')).toHaveCount(0);
+  await expect(reference.locator('dt').filter({ hasText: 'Nullforge Network Manager' }).locator('a')).toHaveCount(0);
+  await expect(reference.locator('dt').filter({ hasText: 'BloodyRewind and Blood' }).locator('a')).toHaveText(['Blood']);
+  const search = page.getByRole('searchbox', { name: 'Find a tool or project' });
+  await search.fill('TypeScript and JavaScript');
+  await expect(reference.locator('dt:visible')).toHaveText(['TypeScript and JavaScript']);
+  const tool = reference.getByRole('link', { name: 'TypeScript (opens in a new tab)', exact: true });
+  const destination = 'https://www.typescriptlang.org/';
+  await page.context().route(destination, route => route.fulfill({ contentType: 'text/html', body: '<title>TypeScript</title>' }));
+  const opening = page.waitForEvent('popup');
+  await tool.press('Enter');
+  const tab = await opening;
+  await expect(tab).toHaveURL(destination);
+  expect(await tab.evaluate(() => window.opener === null)).toBe(true);
+  await tab.close();
+  await expect(search).toHaveValue('TypeScript and JavaScript');
+});

@@ -1,5 +1,6 @@
 """Exercise generated crawler artifacts with the standard robots parser."""
 from pathlib import Path
+from urllib.parse import unquote, urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 from xml.etree import ElementTree
 from html.parser import HTMLParser
@@ -9,20 +10,48 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1] / 'dist'
 ORIGIN = 'https://bendavisbuilds.com'
 
-class Head(HTMLParser):
+class Document(HTMLParser):
     def __init__(self, source):
         super().__init__()
+        self.links = []
+        self.anchors = set()
         self.meta = {}
         self.canonical = None
         self.feed(source)
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        if 'id' in attrs:
+            self.anchors.add(attrs['id'])
+        if tag == 'a' and 'name' in attrs:
+            self.anchors.add(attrs['name'])
+        if tag in ('a', 'area', 'link') and 'href' in attrs:
+            self.links.append(attrs['href'])
+        if tag == 'meta' and attrs.get('property') == 'og:url':
+            self.links.append(attrs.get('content'))
         if tag == 'meta':
             self.meta[attrs.get('name', attrs.get('property'))] = attrs.get('content')
         elif tag == 'link' and attrs.get('rel') == 'canonical':
             self.canonical = attrs.get('href')
 
 class Crawlers(unittest.TestCase):
+    def test_internal_links_and_fragments(self):
+        outputs = {'/' + f.relative_to(ROOT).as_posix() for f in ROOT.rglob('*') if f.is_file()}
+        pages = {path: Document((ROOT / path[1:]).read_text()) for path in outputs if path.endswith('.html')}
+        for path, page in pages.items():
+            source = ORIGIN + path.removesuffix('index.html')
+            for href in page.links:
+                with self.subTest(source=source, href=href):
+                    self.assertTrue(href and href.strip())
+                    target = urlsplit(urljoin(source, href))
+                    if target.netloc != urlsplit(ORIGIN).netloc:
+                        continue
+                    dest = unquote(target.path) or '/'
+                    if dest.endswith('/'):
+                        dest += 'index.html'
+                    self.assertTrue(dest in outputs, f'Missing local destination {dest}')
+                    if target.fragment and dest in pages:
+                        self.assertIn(unquote(target.fragment), pages[dest].anchors)
+
     def test_public_search_and_training_are_separate(self):
         parser = RobotFileParser()
         parser.parse((ROOT / 'robots.txt').read_text().splitlines())
@@ -43,7 +72,7 @@ class Crawlers(unittest.TestCase):
         for url in urls:
             self.assertTrue(url.startswith(ORIGIN + '/'))
             path = url.removeprefix(ORIGIN).lstrip('/')
-            head = Head((ROOT / path / 'index.html').read_text())
+            head = Document((ROOT / path / 'index.html').read_text())
             self.assertEqual(head.meta['robots'], 'index, follow', url)
             self.assertEqual(head.canonical, url)
         llms = (ROOT / 'llms.txt').read_text()
@@ -55,7 +84,7 @@ class Crawlers(unittest.TestCase):
 
     def test_non_public_pages_remain_readable_but_noindex(self):
         for path in ['about/test', 'lab', 'mentorship', 'writing/search', 'writing/sample', 'writing/archive/sample']:
-            head = Head((ROOT / path / 'index.html').read_text())
+            head = Document((ROOT / path / 'index.html').read_text())
             self.assertEqual(head.meta['robots'], 'noindex, nofollow', path)
         self.assertFalse((ROOT / 'writing/technical-sample').exists())
         for path in ['AGENTS.md', 'agents.txt', 'ai.txt', 'llms-full.txt', '.env']:

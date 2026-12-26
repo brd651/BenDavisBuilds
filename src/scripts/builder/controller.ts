@@ -29,7 +29,7 @@ function initialize(){
   const fs=createFileSystem(config.entries,config.labs.baseUrl),provider=createLabsProvider(config.labs);
   const routes=new Set(config.routes.filter(permittedRoute)),panes=new Map<number,Pane>(),windows:WindowState[]=[];
   const hosts=root.querySelector<HTMLElement>('[data-windows]')!,tabs=root.querySelector<HTMLElement>('[data-window-tabs]')!,status=root.querySelector<HTMLElement>('[data-workspace-status]')!;
-  const localCommands=createLocalCommandProvider(),visitorClient=createVisitorClient(signal);
+  const localCommands=createLocalCommandProvider(),visitorClient=createVisitorClient(signal,root.dataset.visitorContext==='enabled');
   const checks=workspaceChecks(fs,commandRegistry,config.routes,localCommands),startedAt=performance.now();
   root.style.setProperty('--builder-focus-duration',`${bootTimings.focus}ms`);
   const permittedCommands=new Set(commandRegistry.filter(c=>workspaceHandlers.has(c.name)||localCommands.handles(c.name)).map(c=>c.name));

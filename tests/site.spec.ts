@@ -85,6 +85,7 @@ test('content, navigation and dark theme survive without JavaScript', async ({ b
 test('404 response, noindex and internal links', async ({ page, request }) => {
   const response = await page.goto('/missing-page/');
   expect(response?.status()).toBe(404);
+  await expect(page.locator('link[rel="canonical"], meta[property="og:url"]')).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('isn’t here');
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([]);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');

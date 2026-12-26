@@ -1,9 +1,7 @@
 import{test,expect,type Page}from'@playwright/test';
-const unavailable={ip:null,city:null,region:null,country:null,approximate:true,status:'unavailable'};
 const input=(page:Page)=>page.locator('.workspace-window:not([hidden]) .terminal-pane.active .command-input');
 async function run(page:Page,value:string){await input(page).fill(value);await input(page).press('Enter');}
 async function ready(page:Page){await expect(page.locator('.workspace')).toHaveAttribute('data-boot-state','ready');}
-test.beforeEach(async({page})=>{await page.route('**/api/visitor-context.json',r=>r.fulfill({json:unavailable,headers:{'Cache-Control':'no-store'}}));});
 
 test('complete boot reports real protocol, clears, and plays again on reload',async({page})=>{
  const now=Date.now();
@@ -27,7 +25,10 @@ test('complete boot reports real protocol, clears, and plays again on reload',as
  await expect(page.locator('.workspace')).toHaveAttribute('data-boot-state','presenting');
  await page.clock.runFor(500);
  await ready(page);await expect(log).toHaveCount(0);
- await expect(page.locator('.avatar-ascii')).toHaveCount(1);expect(calls).toBe(1);
+ await expect(page.locator('.avatar-ascii')).toHaveCount(1);expect(calls).toBe(0);
+ await run(page,'visitor');await expect(page.locator('.pane-output')).toContainText('Public connection IP: unavailable');
+ await run(page,'boot');await page.clock.runFor(3700);await ready(page);
+ expect(calls).toBe(0);
  await page.reload();await expect(input(page)).toBeVisible();await expect(log).toContainText('Starting Builder environment');
  await page.clock.runFor(3700);await ready(page);await expect(log).toHaveCount(0);await expect(page.locator('.avatar-ascii')).toHaveCount(1);
 });
@@ -55,7 +56,13 @@ test('boot replay and reset affect only their own pane; primary help stays conci
  await run(page,'?');await expect(page.locator('.help-list button')).toHaveText(['about','projects','writing','lab','contact','page','home']);await run(page,'uptime');await expect(page.locator('.terminal-pane.active')).toContainText('Browser workspace session:');
 });
 test('bounded lookup failure does not block boot and explicit visitor can retry',async({page})=>{
- await page.unroute('**/api/visitor-context.json');let calls=0;
+ // Only this fixture enables lookup. The deployed terminal has no visitor service.
+ await page.route('**/builder/',async route=>{
+  const response=await route.fetch();
+  const body=(await response.text()).replace('data-visitor-context="disabled"','data-visitor-context="enabled"');
+  await route.fulfill({response,body});
+ });
+ let calls=0;
  await page.route('**/api/visitor-context.json',async r=>{calls++;if(calls===1){await new Promise(resolve=>setTimeout(resolve,2000));try{await r.abort();}catch{}}else await r.fulfill({json:{ip:'203.0.113.10',city:'Fixture City',region:null,country:'Fixture country',approximate:true,status:'available'},headers:{'Cache-Control':'no-store'}});});
  await page.goto('/builder/');await expect(page.locator('.boot-output')).toContainText('IP: unavailable');await ready(page);await expect(page.locator('.boot-output')).toHaveCount(0);await run(page,'visitor');await expect(page.locator('.pane-output')).toContainText('Fixture City, Fixture country');expect(calls).toBe(2);
 });

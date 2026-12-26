@@ -56,6 +56,6 @@ test('visitor client is no-store, shares one initial request and ignores cancell
  const original=globalThis.fetch;let count=0,resolve!:(response:Response)=>void;
  globalThis.fetch=async(_url,options)=>{count++;assert.equal(options?.cache,'no-store');return new Promise<Response>(r=>{resolve=r;});};
  try{
-  const parent=new AbortController(),client=createVisitorClient(parent.signal),pending=client.load();const sameRequest=client.load();assert.equal(count,1);parent.abort();resolve(new Response(JSON.stringify({ip:'8.8.8.8',city:null,region:null,country:null,approximate:true,status:'partial'}),{headers:{'Cache-Control':'no-store'}}));await Promise.all([pending,sameRequest]);assert.equal(client.snapshot().ip,null);
+  const parent=new AbortController(),client=createVisitorClient(parent.signal,true),pending=client.load();const sameRequest=client.load();assert.equal(count,1);parent.abort();resolve(new Response(JSON.stringify({ip:'8.8.8.8',city:null,region:null,country:null,approximate:true,status:'partial'}),{headers:{'Cache-Control':'no-store'}}));await Promise.all([pending,sameRequest]);assert.equal(client.snapshot().ip,null);
  }finally{globalThis.fetch=original;}
 });

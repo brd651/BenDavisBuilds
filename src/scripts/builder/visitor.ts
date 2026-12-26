@@ -16,7 +16,7 @@ export function validateVisitor(value:unknown):VisitorContext {
  return result;
 }
 export function connectionLines(context:VisitorContext){return [`[NET ] Public connection IP: ${context.ip??'unavailable'}`,`[GEO ] Approximate network location: ${[context.city,context.region,context.country].filter(Boolean).join(', ')||'unavailable'}`];}
-export function createVisitorClient(parent:AbortSignal){
+export function createVisitorClient(parent:AbortSignal,enabled:boolean){
  let value=unavailableVisitor(),resolved=false,active:AbortController|undefined,pending:Promise<VisitorContext>|undefined;
  function cancel(){active?.abort();}
  parent.addEventListener('abort',cancel,{once:true});
@@ -24,7 +24,8 @@ export function createVisitorClient(parent:AbortSignal){
   snapshot:()=>value,
   cancel,
   async load(retry=false):Promise<VisitorContext>{
-   if(parent.aborted)return unavailableVisitor();if(pending){if(retry&&active?.signal.aborted){await pending;return this.load(true);}return pending;}if(resolved&&!retry)return value;
+   if(!enabled||parent.aborted)return unavailableVisitor();
+   if(pending){if(retry&&active?.signal.aborted){await pending;return this.load(true);}return pending;}if(resolved&&!retry)return value;
    const controller=new AbortController();active=controller;
    const timer=setTimeout(()=>controller.abort(),1500);
    pending=(async()=>{try{

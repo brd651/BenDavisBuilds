@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { svgoOptimizer } from 'astro/config';
 import { featuredEntry, latestWritingEntries, isPublished, pageCount, pageEntries, plainText, readingMinutes, relatedScore, taxonomySlug } from '../src/lib/publishing-policy.ts';
 import { escapeXml } from '../src/lib/xml.ts';
 const now = Date.parse('2026-10-12T12:00:00Z');
@@ -40,3 +41,14 @@ test('Latest pagination excludes an older feature and keeps every other entry on
 test('taxonomy URL normalization is deterministic', () => { assert.equal(taxonomySlug(' Systems & Clarity '), 'systems-clarity'); assert.equal(taxonomySlug('Café'), 'cafe'); });
 test('related articles use shared topics with case-insensitive matching', () => { assert.equal(relatedScore({category:'Leadership',tags:['Trust']},{category:'leadership',tags:['trust','Systems']}),3); assert.equal(relatedScore({category:'Leadership',tags:[]},{category:'Engineering',tags:[]}),0); });
 test('XML values escape unsafe characters without changing ordinary URLs', () => { assert.equal(escapeXml('"<a>&\''), '&quot;&lt;a&gt;&amp;&apos;'); });
+
+test('Astro inlines SVG styles only on matching paths with the SVGO selector overrides', async () => {
+  const optimizer = svgoOptimizer({ plugins: ['inlineStyles'] });
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><style>g > path.mark {fill: red}</style>' +
+    '<g><path class="mark" d="M0 0h4v4z"/><path d="M4 4h4v4z"/></g></svg>';
+  const optimized = await optimizer.optimize(svg, 'selector-test.svg');
+  const paths = optimized.match(/<path[^>]*>/g) ?? [];
+  assert.equal(paths.length, 2);
+  assert.match(paths[0]!, /style="fill:\s*red/);
+  assert.doesNotMatch(paths[1]!, /fill/);
+});

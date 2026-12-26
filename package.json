@@ -27,11 +27,11 @@
     "prebuild": "npm run assets:avatar"
   },
   "dependencies": {
-    "@astrojs/markdown-satteri": "0.4.3",
-    "@astrojs/mdx": "8.0.3",
+    "@astrojs/markdown-satteri": "0.5.1",
+    "@astrojs/mdx": "8.2.1",
     "@astrojs/rss": "4.0.19",
     "animejs": "4.5.0",
-    "astro": "7.3.8",
+    "astro": "7.5.3",
     "three": "0.187.0"
   },
   "devDependencies": {
@@ -43,5 +43,11 @@
     "sharp": "0.35.5",
     "typescript": "5.9.3"
   },
-  "packageManager": "npm@11.19.0"
+  "packageManager": "npm@11.19.0",
+  "overrides": {
+    "svgo@4.1.0": {
+      "css-select": "7.0.0",
+      "css-what": "8.1.0"
+    }
+  }
 }

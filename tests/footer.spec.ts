@@ -5,7 +5,7 @@ import { chooseTheme } from './theme';
 const profiles = [[390,844],[768,1024],[1440,900],[1920,1080],[3840,2160]] as const;
 const destinations = ['https://www.linkedin.com/in/brd651/', 'https://github.com/brd651', 'https://x.com/BenDavis651'];
 const labels = ['LinkedIn', 'GitHub', 'X'];
-const routes = ['/', '/about/', '/leadership/', '/writing/', '/writing/sample/', '/writing/archive/', '/projects/', '/lab/', '/mentorship/', '/contact/', '/missing-page/'];
+const routes = ['/', '/about/', '/leadership/', '/writing/', '/writing/sample/', '/writing/archive/', '/projects/', '/lab/', '/mentorship/', '/contact/', '/uses/', '/missing-page/'];
 
 for (const theme of ['dark', 'light']) for (const [width, height] of profiles) {
   test(`shared footer ${theme} at ${width}px: social access and compact layout`, async ({ page }) => {
@@ -48,6 +48,7 @@ test('one shared footer appears across all static routes and the real 404', asyn
     const footer = page.getByRole('contentinfo');
     await expect(footer).toHaveCount(1);
     expect(await footer.getByRole('navigation', { name: 'Social profiles' }).locator('a').evaluateAll(elements => elements.map(el => el.getAttribute('href')))).toEqual(destinations);
+    await expect(footer.getByRole('link', { name: 'Technology & tools' })).toHaveAttribute('href', '/uses/');
     await expect(footer.getByRole('link', { name: /Privacy/i })).toHaveCount(0);
     await expect(footer.locator('a[href="#"], iframe, script[src^="http"]')).toHaveCount(0);
   }
@@ -92,5 +93,28 @@ test('static footer works without JavaScript and at 200% text in 320px', async (
   await page.emulateMedia({ forcedColors: 'active' });
   await footer.getByRole('link', { name: 'Ben Davis on LinkedIn (opens in a new tab)' }).focus();
   expect(await footer.getByRole('link', { name: 'Ben Davis on LinkedIn (opens in a new tab)' }).evaluate(el => getComputedStyle(el).outlineStyle)).not.toBe('none');
+  await footer.getByRole('link', { name: 'Technology & tools' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('What I use');
+  await page.locator('html').evaluate(el => { el.style.fontSize = '200%'; });
+  expect(await page.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await context.close();
 });
+
+for (const [theme, width] of [['dark', 390], ['light', 1440]] as const) {
+  test(`tools reference opens from the footer by keyboard in ${theme} mode`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(t => localStorage.setItem('built-signal-theme', t), theme);
+    await page.goto('/about/');
+    await expect(page.locator('header a[href="/uses/"]')).toHaveCount(0);
+    const reference = page.getByRole('contentinfo').getByRole('link', { name: 'Technology & tools' });
+    await reference.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/uses\/$/);
+    await expect(reference).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('main section h2')).toHaveText([/Open source/, /Programs & services/, /Lab hardware/]);
+    await expect(page.locator('main dl')).toHaveCount(3);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const result = await new AxeBuilder({ page }).withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();
+    expect(result.violations).toEqual([]);
+  });
+}

@@ -14,6 +14,7 @@ const year = new Date().getUTCFullYear();
   </div>
   <div class="footer-meta">
     <p class="footer-copyright">© {year} {siteIdentity.name}</p>
+    <a class="footer-tools" href="/uses/" aria-current={Astro.url.pathname === '/uses/' ? 'page' : undefined}>Technology &amp; tools</a>
     <details class="footer-privacy" id="privacy-notice"><summary>Privacy</summary><div class="privacy-copy"><p>Contact details are used to reply to your message. Please leave out confidential information.</p><p>Your appearance preference is saved in this browser when storage is available.</p></div></details>
   </div>
 </footer>
@@ -30,12 +31,14 @@ const year = new Date().getUTCFullYear();
   .social-profile:hover, .social-profile:focus-visible { background: var(--bs-surface); color: var(--bs-accentText); border-color: var(--bs-border); }
   .social-profile :global(svg) { display: block; width: 21px; height: 21px; }
   .footer-contact { display: inline-flex; align-items: center; min-height: 44px; padding-inline: .5rem; }
-  .footer-meta { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: start; gap: .5rem 1.5rem; padding-top: .5rem; }
+  .footer-meta { display: flex; flex-wrap: wrap; align-items: start; gap: .5rem 1.5rem; padding-top: .5rem; }
   .footer-copyright { margin: 0; padding-block: .5rem; min-height: 44px; font-size: .8125rem; }
+  .footer-tools { display: inline-flex; align-items: center; min-height: 44px; width: fit-content; }
+  .footer-tools:is(:hover, :focus-visible) { color: var(--bs-accentText); }
   summary { cursor: pointer; min-height: 44px; padding-block: .5rem; width: fit-content; }
   .privacy-copy { max-width: 75ch; padding-block: .75rem; }
   .privacy-copy p:last-child { margin-bottom: 0; }
-  .footer-privacy[open] { grid-column: 1 / -1; }
-  @media (max-width: 700px) { .footer-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1rem; } .footer-copyright { grid-column: 1/-1; padding-bottom: 0; min-height: 0; } }
+  .footer-privacy[open] { flex-basis: 100%; }
+  @media (max-width: 700px) { .footer-meta { column-gap: 1.5rem; } .footer-copyright { flex-basis: 100%; padding-bottom: 0; min-height: 0; } }
   @media (forced-colors: active) { .social-profile:hover, .social-profile:focus-visible { border-color: CanvasText; } }
 </style>
